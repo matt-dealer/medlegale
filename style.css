@@ -231,3 +231,9 @@ a.or-dove{font-size:.8rem;white-space:nowrap}
 /* Barra Evidenzia/Spiegami sui dispositivi touch: fissa in basso, pulsanti grandi */
 .xp-bar.xp-touch{position:fixed;top:auto!important;left:50%!important;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:6px;gap:6px;z-index:90}
 .xp-bar.xp-touch button{font-size:1rem;padding:.6rem .9rem;min-height:44px}
+/* salvataggio progressi (home) */
+.backup-btns button{font:inherit;font-size:.95rem;padding:.5rem .9rem;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer;min-height:40px}
+.backup-btns button.backup-yes{border-color:var(--acc);color:var(--acc);font-weight:700}
+.backup-btns button[disabled]{opacity:.5;cursor:not-allowed}
+.backup-code{width:100%;box-sizing:border-box;font:12px/1.4 ui-monospace,Consolas,monospace;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);resize:vertical}
+.backup-msg{min-height:1.4em;color:var(--mute)}
