@@ -11,16 +11,19 @@
 <body>
 <main>
 <h1 style="color:var(--acc)">Medicina Legale e Medicina del Lavoro</h1>
+<nav class="home-jump" aria-label="Vai a"><a href="#strumenti">🛠 Strumenti</a><a href="#articoli">📌 Articoli</a><a href="#backup">💾 Salva progressi</a><a href="#correzioni">⚠️ Correzioni</a></nav>
+<details class="home-guida"><summary>ℹ️ Come è fatto il sito e come usarlo</summary>
 <p>Sito di studio costruito sugli appunti <strong>LEGALIS</strong> (medicina legale) e <strong>LAVORATHOR</strong> (medicina del lavoro), riordinati, corretti e aggiornati alla normativa e alle linee guida in vigore a <strong>novembre 2026</strong>. Ogni argomento termina con un quiz a risposta multipla con spiegazione e una domanda aperta con risposta modello.</p>
 <p>Nel testo trovi tre tipi di riquadri: <span class="upd" style="display:inline;padding:.1rem .4rem;margin:0">norma nuova</span> <span class="fix" style="display:inline;padding:.1rem .4rem;margin:0">errore degli appunti</span> <span class="tip" style="display:inline;padding:.1rem .4rem;margin:0">consiglio d'esame</span></p>
 <p class="tip" style="margin-top:0">Nelle pagine di studio seleziona una frase o un paragrafo: puoi <strong>evidenziarlo</strong> (resta salvato in questo browser; clicca sull'evidenziazione per rimuoverla) oppure chiedere <strong>«Spiegami»</strong> per ricevere una spiegazione da Claude sul passo scelto, con una domanda facoltativa.</p>
+</details>
 <div class="cards">
 <a href="legale.html"><h2 style="margin:0 0 .3rem">Medicina Legale</h2>17 argomenti: diritto, documentazione, obblighi di referto, segreto, consenso, fine vita, sperimentazione, responsabilità, penale, IVG/PMA, assicurazioni, perizia, identificazione, tanatologia, lesività, tossicologia.<span class="stat" data-m="legale"></span></a>
 <a href="lavoro.html"><h2 style="margin:0 0 .3rem">Medicina del Lavoro</h2>15 argomenti: D.lgs 81/08, sorveglianza sanitaria, valutazione del rischio, rumore, vibrazioni, radiazioni, ergonomia, metalli, solventi, rischio biologico, sanità, stress, dermatosi, allergopatie, pneumoconiosi, cancerogenesi.<span class="stat" data-m="lavoro"></span></a>
 </div>
 
-<h2 style="margin-top:2rem">Strumenti di studio</h2>
-<div class="cards">
+<h2 id="strumenti" class="home-h">🛠 Strumenti di studio</h2>
+<div class="cards home-tools">
 <a href="orali.html"><h3 style="margin:0 0 .3rem">🗣 Esperienze orali</h3>Cosa chiedono i professori, capitolo per capitolo, con le definizioni che vogliono sentire e le note dove si discostano dalla norma.</a>
 <a href="frequenti.html"><h3 style="margin:0 0 .3rem">🎯 Frequenti all'orale</h3>Gli argomenti chiesti più spesso all'esame, per numero di menzioni nelle esperienze dei colleghi, con le correzioni ai dati sbagliati.</a>
 <a href="autoverifica.html#oggi"><h3 style="margin:0 0 .3rem">🔁 Ripasso di oggi</h3><span id="oggi-n">Le domande in scadenza oggi.</span></a>
@@ -29,28 +32,29 @@
 <a href="piano.html"><h3 style="margin:0 0 .3rem">🗓 Piano di studio</h3>Dalle date d'esame divide i capitoli che mancano nei giorni rimasti, con giorni di solo ripasso alla fine.</a>
 </div>
 
-<section class="topic" id="articoli" style="margin-top:2rem">
+<section class="topic home-box" id="articoli">
 <h2>📌 Articoli da ricordare per l'esame</h2>
-<h3>Principi e capacità</h3>
+<div class="home-art">
+<div><h3>Principi e capacità</h3>
 <ul>
 <li><strong>Art. 1 c.p.</strong>: principio di legalità: nessuno può essere punito per un fatto che la legge non prevede espressamente come reato.</li>
 <li><strong>Art. 1 c.c.</strong>: capacità giuridica: si acquista alla nascita (essere titolari di diritti e doveri).</li>
 <li><strong>Art. 2 c.c.</strong>: capacità di agire: si acquista a 18 anni (compiere da sé atti giuridici validi).</li>
-</ul>
-<h3>Reato e imputabilità</h3>
+</ul></div>
+<div><h3>Reato e imputabilità</h3>
 <ul>
 <li><strong>Art. 43 c.p.</strong>: elemento psicologico del reato: dolo, preterintenzione, colpa.</li>
 <li><strong>Art. 85 c.p.</strong>: imputabilità: è imputabile chi, al momento del fatto, ha la capacità d'intendere e di volere.</li>
 <li><strong>Art. 88 c.p.</strong>: vizio totale di mente: esclude l'imputabilità.</li>
 <li><strong>Art. 89 c.p.</strong>: vizio parziale di mente: la pena è diminuita.</li>
 <li><strong>Art. 90 c.p.</strong>: stati emotivi e passionali: non escludono né diminuiscono l'imputabilità.</li>
-</ul>
-<h3>Leggi speciali</h3>
+</ul></div>
+<div><h3>Leggi speciali</h3>
 <ul>
 <li><strong>L. 219/2017</strong> (22 dicembre 2017): consenso informato e disposizioni anticipate di trattamento (DAT).</li>
 <li><strong>L. 194/1978</strong>: interruzione volontaria di gravidanza; l'<strong>art. 12</strong> regola l'IVG della minore (assenso dei genitori, oppure giudice tutelare).</li>
-</ul>
-<h3>Delitti contro la vita (codice penale)</h3>
+</ul></div>
+<div><h3>Delitti contro la vita (codice penale)</h3>
 <ul>
 <li><strong>Art. 575</strong>: omicidio (reclusione non inferiore a 21 anni).</li>
 <li><strong>Art. 578</strong>: infanticidio in condizioni di abbandono materiale e morale (4-12 anni).</li>
@@ -58,13 +62,14 @@
 <li><strong>Art. 580</strong>: istigazione o aiuto al suicidio (5-12 anni se il suicidio avviene).</li>
 <li><strong>Art. 584</strong>: omicidio preterintenzionale (10-18 anni).</li>
 <li><strong>Art. 589</strong>: omicidio colposo (6 mesi - 5 anni).</li>
-</ul>
+</ul></div>
+</div>
 </section>
 
-<section class="topic" id="backup" style="margin-top:2rem"></section>
-<section class="topic" style="margin-top:2rem">
-<h2>Errori e aggiornamenti principali rispetto agli appunti</h2>
-<table>
+<section class="topic home-box" id="backup"></section>
+<section class="topic home-box" id="correzioni">
+<h2>⚠️ Errori e aggiornamenti principali rispetto agli appunti</h2>
+<div class="home-scroll"><table>
 <tr><th>Appunti</th><th>Corretto / aggiornato</th></tr>
 <tr><td>Radioprotezione: «norma attuale D.lgs 230/95», D.lgs 241/2000, visite semestrali cat. A</td><td><strong>D.lgs 101/2020</strong> (abroga 230/95 e 241/00): cristallino 20 mSv/anno, sorveglianza almeno annuale, «esperto di radioprotezione»</td></tr>
 <tr><td>Radon 500 Bq/m³ nei luoghi di lavoro</td><td><strong>300 Bq/m³</strong> (D.lgs 101/2020)</td></tr>
@@ -107,7 +112,7 @@
 <tr><td>DM accertamento morte «582/2014 e 136/2008»</td><td><strong>DM 582/1994</strong> e <strong>DM 11/4/2008</strong></td></tr>
 <tr><td>Sospensione disciplinare «fino a 2 anni»</td><td><strong>1-6 mesi</strong> (DPR 221/1950)</td></tr>
 <tr><td>Gruppo IARC 4</td><td>Eliminato nel 2019; nuove classificazioni: vigili del fuoco (1), PFOA (1), acrilonitrile (1), talco (2A)</td></tr>
-</table>
+</table></div>
 <p style="color:var(--mute);font-size:.88rem">Gli appunti originali sono trascrizioni OCR con parti illeggibili: le sezioni sono state riscritte e integrate. Alcune norme recentissime (DDL su colpa medica, consenso nella violenza sessuale, legge nazionale sul fine vita, recepimento delle direttive su piombo e amianto) erano in iter al momento della revisione: controlla lo stato su Normattiva o Gazzetta Ufficiale prima dell'esame.</p>
 </section>
 </main>
