@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Confronti — Medicina Legale e del Lavoro</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="page">
+<header class="topnav">
+  <a href="index.html">Home</a><a href="legale.html">Medicina Legale</a><a href="lavoro.html">Medicina del Lavoro</a><a href="orali.html">Esperienze orali</a>
+  <a href="frequenti.html">Frequenti all'orale</a>
+  <a href="autoverifica.html">Autoverifica</a><a href="autoverifica.html#oggi">Ripasso di oggi</a>
+  <a href="confronto.html" aria-current="page">Confronti</a><a href="piano.html">Piano di studio</a>
+</header>
+<main class="wide">
+  <h1>Tabelle di confronto</h1>
+  <p>Argomenti simili messi fianco a fianco. Scegli la materia, la tabella e quali colonne confrontare: le differenze si ricordano meglio viste insieme.</p>
+  <fieldset class="seg" id="materia"><legend>Materia</legend>
+    <label><input type="radio" name="m" value="" checked> Tutte</label>
+    <label><input type="radio" name="m" value="legale"> Medicina Legale</label>
+    <label><input type="radio" name="m" value="lavoro"> Medicina del Lavoro</label>
+  </fieldset>
+  <div class="chips" id="tabelle" role="list"></div>
+  <section id="vista" class="cmp"></section>
+</main>
+<script src="study.js"></script>
+<script src="confronti.js"></script>
+<script>
+(() => {
+  const S = STUDIO, T = window.CONFRONTI;
+  const PREF = 'confronti-v1'; // ultima tabella, materia e colonne scelte (comodità per chi studia)
+  const pref = S.store.get(PREF, { m: '', t: null, col: {} });
+  const $ = id => document.getElementById(id);
+
+  function lista() {
+    const vis = T.filter(t => !pref.m || t.m === pref.m);
+    if (!vis.some(t => t.id === pref.t)) pref.t = vis[0]?.id;
+    $('tabelle').innerHTML = vis.map(t => `<button type="button" role="listitem" data-t="${t.id}" aria-pressed="${t.id === pref.t}">${S.esc(t.t)}<small>${t.m === 'legale' ? 'Legale' : 'Lavoro'}</small></button>`).join('');
+    vista();
+  }
+
+  function vista() {
+    const t = T.find(x => x.id === pref.t);
+    if (!t) { $('vista').innerHTML = ''; return; }
+    const scelti = pref.col[t.id] || t.el.map(e => e.n);
+    const cols = t.el.filter(e => scelti.includes(e.n));
+    const c = S.cap(t.cap);
+    $('vista').innerHTML = `<h2>${S.esc(t.t)}</h2>
+      <p class="muted">${S.MATERIE[t.m].nome} · ripassa <a href="${S.linkCap(c)}">${S.esc(c.t)}</a> · <a href="autoverifica.html#${c.id}">domande di autoverifica</a></p>
+      <fieldset class="colpick"><legend>Colonne da confrontare</legend>
+        ${t.el.map(e => `<label><input type="checkbox" value="${S.esc(e.n)}"${scelti.includes(e.n) ? ' checked' : ''}> ${S.esc(e.n)}</label>`).join('')}
+        <button type="button" data-all="1">Tutte</button>
+      </fieldset>
+      ${cols.length ? `<div class="tablewrap" tabindex="0"><table class="cmp-t"><thead><tr><th scope="col"></th>${cols.map(e => `<th scope="col">${S.esc(e.n)}</th>`).join('')}</tr></thead>
+        <tbody>${t.voci.map((v, i) => `<tr><th scope="row">${S.esc(v)}</th>${cols.map(e => `<td>${S.esc(e.v[i])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+        : '<p class="muted">Seleziona almeno una colonna.</p>'}`;
+    history.replaceState(null, '', '#' + t.id);
+  }
+
+  $('materia').addEventListener('change', e => { pref.m = e.target.value; S.store.set(PREF, pref); lista(); });
+  $('tabelle').addEventListener('click', e => {
+    const b = e.target.closest('[data-t]'); if (!b) return;
+    pref.t = b.dataset.t; S.store.set(PREF, pref);
+    $('tabelle').querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    vista();
+  });
+  $('vista').addEventListener('change', e => {
+    if (!e.target.matches('.colpick input')) return;
+    pref.col[pref.t] = [...$('vista').querySelectorAll('.colpick input:checked')].map(i => i.value);
+    S.store.set(PREF, pref); vista();
+  });
+  $('vista').addEventListener('click', e => {
+    if (!e.target.closest('[data-all]')) return;
+    delete pref.col[pref.t]; S.store.set(PREF, pref); vista();
+  });
+
+  // Un link del tipo confronto.html#metalli apre direttamente quella tabella.
+  const h = location.hash.slice(1);
+  if (T.some(t => t.id === h)) { pref.t = h; pref.m = ''; }
+  document.querySelector(`#materia input[value="${pref.m}"]`).checked = true;
+  lista();
+})();
+</script>
+<script src="cerca-indice.js" defer></script>
+<script src="cerca.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Autoverifica — Medicina Legale e del Lavoro</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="page">
+<header class="topnav">
+  <a href="index.html">Home</a><a href="legale.html">Medicina Legale</a><a href="lavoro.html">Medicina del Lavoro</a><a href="orali.html">Esperienze orali</a>
+  <a href="frequenti.html">Frequenti all'orale</a>
+  <a href="autoverifica.html" aria-current="page">Autoverifica</a><a href="autoverifica.html#oggi">Ripasso di oggi</a>
+  <a href="confronto.html">Confronti</a><a href="piano.html">Piano di studio</a>
+</header>
+<main id="app" class="wide"></main>
+<script src="domande-legale.js"></script>
+<script src="domande-lavoro.js"></script>
+<script src="study.js"></script>
+<script>
+(() => {
+  const S = STUDIO, app = document.getElementById('app');
+  const ST = {
+    nuova: () => 'Mai provata',
+    oggi: () => 'Da ripassare oggi',
+    programmata: q => 'Torna ' + S.bella(S.statoDi(q).d),
+    imparata: () => 'Imparata ✓'
+  };
+  const statoTxt = q => ST[S.stato(q)](q);
+  const barra = r => `<div class="prog" title="${r.sapute} sapute su ${r.tot}"><span style="width:${r.tot ? r.sapute / r.tot * 100 : 0}%"></span></div>`;
+  const riassunto = r => `${r.sapute}/${r.tot} sapute${r.ripasso ? ` · <b class="due">${r.ripasso} da ripassare</b>` : ''}`;
+
+  function scheda(c, i, conCapitolo) {
+    const d = S.domande(c.id)[i], q = S.qid(c.id, i);
+    return `<article class="dq" data-q="${q}">
+      <p class="dq-meta">${conCapitolo ? `<a href="#${c.id}">${S.esc(S.MATERIE[c.m].nome)} · ${c.n}. ${S.esc(c.t)}</a> · ` : `Domanda ${i + 1} di ${S.domande(c.id).length} · `}<span class="dq-st st-${S.stato(q)}">${statoTxt(q)}</span></p>
+      <h3>${d.q}</h3>
+      <details><summary>Mostra la soluzione</summary><div class="dq-a">${d.a}</div></details>
+      <div class="dq-btn"><button type="button" data-ok="1">✓ La sapevo</button><button type="button" data-ok="0">↺ Da rivedere</button></div>
+    </article>`;
+  }
+
+  function indice() {
+    const oggiN = S.daRipassareOggi().length;
+    let h = `<h1>Autoverifica</h1>
+      <p>Domande aperte per ogni capitolo, pensate per verificare se hai capito davvero e non solo memorizzato. Rispondi a voce o per iscritto, poi apri la soluzione e segna <b>«La sapevo»</b> o <b>«Da rivedere»</b>. Se la sapevi, la domanda torna dopo ${S.INTERVALLI.join(', ')} giorni; se no, torna domani. I progressi restano salvati in questo browser.</p>
+      <a class="oggi-box" href="#oggi"><b>Ripasso di oggi</b><span>${oggiN ? `${oggiN} domand${oggiN === 1 ? 'a' : 'e'} da ripassare` : 'Niente da ripassare oggi'}</span></a>`;
+    for (const m of Object.keys(S.MATERIE)) {
+      const caps = S.CAPITOLI.filter(c => c.m === m);
+      const r = S.conta(caps.map(c => c.id));
+      h += `<h2>${S.MATERIE[m].nome} <small>${riassunto(r)}</small></h2><ul class="caplist">`;
+      h += caps.map(c => { const r = S.conta([c.id]); return `<li><a href="#${c.id}"><strong>${c.n}. ${S.esc(c.t)}</strong><span>${r.tot} domande · ${riassunto(r)}</span>${barra(r)}</a></li>`; }).join('');
+      h += '</ul>';
+    }
+    return h;
+  }
+
+  function capitolo(c) {
+    const caps = S.CAPITOLI.filter(x => x.m === c.m), i = caps.indexOf(c), r = S.conta([c.id]);
+    const coll = (S.COLLEGATI[c.id] || []).map(S.cap).filter(Boolean);
+    return `<p class="crumb"><a href="#">Autoverifica</a> › ${S.MATERIE[c.m].nome}</p>
+      <h1>${c.n}. ${S.esc(c.t)}</h1>
+      <p>${riassunto(r)}</p>${barra(r)}
+      <div class="ripassa"><p><b>Prima di rispondere, ripassa:</b></p><ul>
+        <li><a href="${S.linkCap(c)}">📖 il capitolo «${S.esc(c.t)}»</a></li>
+        ${coll.map(x => `<li><a href="${S.linkCap(x)}">📖 ${S.esc(x.t)}</a> <small>(${S.MATERIE[x.m].nome}) · <a href="#${x.id}">sue domande</a></small></li>`).join('')}
+      </ul></div>
+      ${S.domande(c.id).map((_, k) => scheda(c, k, false)).join('')}
+      <nav class="pager">${i > 0 ? `<a href="#${caps[i - 1].id}">← ${S.esc(caps[i - 1].t)}</a>` : '<span></span>'}${i < caps.length - 1 ? `<a href="#${caps[i + 1].id}">${S.esc(caps[i + 1].t)} →</a>` : '<span></span>'}</nav>`;
+  }
+
+  function ripasso() {
+    const lista = S.daRipassareOggi();
+    if (!lista.length) {
+      const nuovo = S.CAPITOLI.find(c => S.conta([c.id]).nuove);
+      return `<p class="crumb"><a href="#">Autoverifica</a></p><h1>Ripasso di oggi</h1>
+        <p>Non hai domande da ripassare oggi. 🎉</p>
+        ${nuovo ? `<p>Vuoi iniziare un capitolo nuovo? <a href="#${nuovo.id}">${S.MATERIE[nuovo.m].nome} · ${S.esc(nuovo.t)} →</a></p>` : ''}`;
+    }
+    return `<p class="crumb"><a href="#">Autoverifica</a></p><h1>Ripasso di oggi</h1>
+      <p>${lista.length} domand${lista.length === 1 ? 'a' : 'e'} in scadenza oggi, da tutti i capitoli. Dopo che le segni, restano qui fino a domani.</p>
+      ${lista.map(x => scheda(x.c, x.i, true)).join('')}`;
+  }
+
+  function render() {
+    const h = decodeURIComponent(location.hash.slice(1));
+    const c = S.cap(h);
+    app.innerHTML = h === 'oggi' ? ripasso() : c ? capitolo(c) : indice();
+    document.title = (h === 'oggi' ? 'Ripasso di oggi' : c ? c.t : 'Autoverifica') + ' — Medicina Legale e del Lavoro';
+    document.querySelectorAll('.topnav a').forEach(a => a.toggleAttribute('aria-current', a.getAttribute('href') === 'autoverifica.html' + (h === 'oggi' ? '#oggi' : '')));
+    scrollTo(0, 0);
+  }
+
+  app.addEventListener('click', e => {
+    const b = e.target.closest('[data-ok]');
+    if (!b) return;
+    const card = b.closest('.dq'), q = card.dataset.q;
+    S.segna(q, b.dataset.ok === '1');
+    const st = card.querySelector('.dq-st');
+    st.className = 'dq-st st-' + S.stato(q);
+    st.textContent = (b.dataset.ok === '1' ? 'Segnata come saputa · ' : 'Da rivedere · ') + statoTxt(q);
+    card.classList.add('fatta');
+  });
+  addEventListener('hashchange', render);
+  render();
+})();
+</script>
+<script src="cerca-indice.js" defer></script>
+<script src="cerca.js" defer></script>
+</body>
+</html>

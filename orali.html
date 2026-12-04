@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Esperienze orali — Medicina Legale e del Lavoro</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="page">
+<header class="topnav">
+  <a href="index.html">Home</a><a href="legale.html">Medicina Legale</a><a href="lavoro.html">Medicina del Lavoro</a>
+  <a href="orali.html" aria-current="page">Esperienze orali</a><a href="frequenti.html">Frequenti all'orale</a>
+  <a href="autoverifica.html">Autoverifica</a><a href="autoverifica.html#oggi">Ripasso di oggi</a>
+  <a href="confronto.html">Confronti</a><a href="piano.html">Piano di studio</a>
+</header>
+<main class="wide">
+  <h1>Esperienze orali</h1>
+  <p>Cosa chiedono i professori, capitolo per capitolo, con le definizioni e le precisazioni che vogliono sentire. Raccolto dalle esperienze d'esame dei colleghi (sessioni 2025-2026). «×N» indica quante volte la domanda compare nelle esperienze.</p>
+  <p class="avviso">⚠️ Le note gialle segnalano dove un professore dice qualcosa che non coincide con la norma o con il testo. All'esame conviene dare la risposta che il docente si aspetta, ma conoscendo anche la regola.</p>
+  <h2>I professori</h2>
+  <div class="or-prof" id="prof"></div>
+  <fieldset class="seg" id="materia"><legend>Materia</legend>
+    <label><input type="radio" name="m" value="" checked> Tutte</label>
+    <label><input type="radio" name="m" value="legale"> Medicina Legale</label>
+    <label><input type="radio" name="m" value="lavoro"> Medicina del Lavoro</label>
+  </fieldset>
+  <div id="lista"></div>
+  <h2>Consigli generali dei colleghi</h2>
+  <ul>
+    <li>Ambiente quasi sempre tranquillo; gli orali durano circa 10 minuti per materia.</li>
+    <li>Tempo di studio: «3 settimane dovrebbero bastare»; una settimana non basta.</li>
+    <li>La «domanda a piacere» è frequente: prepara un argomento che sai bene (molti scelgono la L. 219/2017 o le notizie di reato).</li>
+    <li>Diversi prof. sanno che si studia dalle dispense e non penalizzano chi non conosce gli ultimi aggiornamenti, ma apprezzano chi li sa: le leggi (lesioni, Gelli-Bianco, invalidità) vanno ripassate dal testo di legge.</li>
+    <li>Fonti usate dai colleghi: Legalis e Lavorathor, il file sui maltrattamenti, il file di D. Stabile con le risposte aggiornate.</li>
+  </ul>
+</main>
+<script src="study.js"></script>
+<script src="orali.js"></script>
+<script src="orali-mappa.js"></script>
+<script>
+(() => {
+  const S = STUDIO, O = window.ORALI, H = window.ORALI_H || {}, $ = id => document.getElementById(id);
+  const PREF = 'orali-v1'; // ultima materia scelta
+  let m = S.store.get(PREF, '');
+  // Link all'argomento del capitolo in cui si trova la risposta.
+  const dove = h3 => { const c = S.cap(h3.split('-')[0]); return c ? ` <a class="or-dove" href="${S.MATERIE[c.m].pagina}#${h3}">📖 dove studiarlo</a>` : ''; };
+  const voce = (v, k) => `<li id="or-${k}" data-h="${H[k] || ''}"><b>${v.q}</b>${v.f ? ` <span class="or-f">×${v.f}</span>` : ''}${v.p ? ` <span class="or-p">${S.esc(v.p)}</span>` : ''}` +
+    `${H[k] ? dove(H[k]) : ''}${v.a ? `<br>${v.a}` : ''}${v.n ? `<div class="or-n">⚠️ ${v.n}</div>` : ''}</li>`;
+
+  $('prof').innerHTML = window.ORALI_PROF.map(p =>
+    `<div><b>${S.esc(p.nome)}</b> <small>${p.m === 'legale' ? 'Legale' : 'Lavoro'}</small><p>${S.esc(p.d)}</p></div>`).join('');
+
+  function disegna() {
+    $('lista').innerHTML = Object.keys(S.MATERIE).filter(x => !m || x === m).map(x =>
+      `<h2>${S.MATERIE[x].nome}</h2>` + S.CAPITOLI.filter(c => c.m === x && O[c.id]).map(c =>
+        `<section class="or-cap" id="${c.id}"><h3>${c.n}. ${S.esc(c.t)}</h3>
+          <p class="or-src"><a href="${S.linkCap(c)}">📖 Capitolo</a> · <a href="autoverifica.html#${c.id}">📝 Domande di autoverifica</a></p>
+          <ul>${O[c.id].map((v, i) => voce(v, `${c.id}-${i}`)).join('')}</ul></section>`).join('')).join('');
+  }
+  // orali.html#capitolo scorre al capitolo; orali.html#h-<argomento> (dall'asterisco nel testo)
+  // evidenzia tutte le domande su quell'argomento e scorre alla prima.
+  const h = decodeURIComponent(location.hash.slice(1));
+  const arg = h.startsWith('h-') ? h.slice(2) : '';
+  if (S.cap(h) || arg) m = '';
+  document.querySelector(`#materia input[value="${m}"]`).checked = true;
+  $('materia').addEventListener('change', e => { m = e.target.value; S.store.set(PREF, m); disegna(); });
+  disegna();
+  if (arg) {
+    const li = [...document.querySelectorAll('li[data-h]')].filter(x => x.dataset.h === arg);
+    li.forEach(x => x.classList.add('or-sel'));
+    li[0]?.scrollIntoView({ block: 'center' });
+  } else if (S.cap(h)) document.getElementById(h)?.scrollIntoView();
+})();
+</script>
+<script src="cerca-indice.js" defer></script>
+<script src="cerca.js" defer></script>
+</body>
+</html>

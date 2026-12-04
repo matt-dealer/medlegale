@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Piano di studio — Medicina Legale e del Lavoro</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="page">
+<header class="topnav">
+  <a href="index.html">Home</a><a href="legale.html">Medicina Legale</a><a href="lavoro.html">Medicina del Lavoro</a><a href="orali.html">Esperienze orali</a>
+  <a href="frequenti.html">Frequenti all'orale</a>
+  <a href="autoverifica.html">Autoverifica</a><a href="autoverifica.html#oggi">Ripasso di oggi</a>
+  <a href="confronto.html">Confronti</a><a href="piano.html" aria-current="page">Piano di studio</a>
+</header>
+<main class="wide">
+  <h1>Piano di studio</h1>
+  <p>Inserisci le date d'esame: il piano divide i capitoli che ti mancano nei giorni di studio rimasti in base alla loro lunghezza (un capitolo lungo può occupare più giorni), lasciando alla fine i giorni di solo ripasso. Segna i capitoli man mano che li studi e il piano si ricalcola. Le impostazioni restano salvate in questo browser.</p>
+  <form id="cfg" class="cfg">
+    <fieldset><legend>Date d'esame</legend>
+      <label>Medicina Legale <input type="date" name="esame-legale"></label>
+      <label>Medicina del Lavoro <input type="date" name="esame-lavoro"></label>
+      <label>Inizio del piano <input type="date" name="inizio"></label>
+      <p class="muted">Lascia vuota la data di una materia per escluderla.</p>
+    </fieldset>
+    <fieldset><legend>Giorni di studio a settimana</legend>
+      <div class="days" id="giorni"></div>
+    </fieldset>
+    <fieldset><legend>Ripasso finale</legend>
+      <label>Giorni di solo ripasso prima di ogni esame <input type="number" name="ripasso" min="0" max="30" value="3"></label>
+    </fieldset>
+    <fieldset><legend>Ordine delle materie</legend>
+      <label><input type="radio" name="ordine" value="parallelo" checked> In parallelo (entrambe ogni giorno)</label>
+      <label><input type="radio" name="ordine" value="legale"> Una dopo l'altra: prima Medicina Legale</label>
+      <label><input type="radio" name="ordine" value="lavoro"> Una dopo l'altra: prima Medicina del Lavoro</label>
+    </fieldset>
+  </form>
+  <details class="fatti"><summary>Capitoli già studiati (<span id="nfatti">0</span>)</summary><div id="checklist"></div></details>
+  <section id="out"></section>
+</main>
+<script src="study.js"></script>
+<script>
+(() => {
+  const S = STUDIO, $ = id => document.getElementById(id), form = $('cfg');
+  const KEY = 'piano-v1';
+  const GIORNI = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom']; // indice 0 = lunedì
+  const cfg = Object.assign({ 'esame-legale': '', 'esame-lavoro': '', inizio: '', giorni: [0, 1, 2, 3, 4, 5], ripasso: 3, ordine: 'parallelo', fatti: [] }, S.store.get(KEY, {}));
+  const salva = () => S.store.set(KEY, cfg);
+
+  // ---------- calcolo ----------
+  const lun0 = d => (S.parse(d).getDay() + 6) % 7; // 0 = lunedì
+  function giorniStudio(da, a) { // date di studio in [da, a)
+    const out = [];
+    for (let d = da; d < a; d = S.piu(d, 1)) if (cfg.giorni.includes(lun0(d))) out.push(d);
+    return out;
+  }
+  // Ore per studiare un capitolo la prima volta e rispondere alle sue domande (stima: ~1.200 parole l'ora).
+  const PAROLE_ORA = 1200;
+  const peso = caps => caps.reduce((s, c) => s + c.w, 0);
+  const ore = p => (p / PAROLE_ORA).toFixed(1).replace('.', ',');
+  // Distribuisce i capitoli in ordine sui giorni in proporzione alla lunghezza:
+  // un capitolo lungo può occupare più giorni, più capitoli corti possono stare nello stesso giorno.
+  function distribuisci(caps, giorni) {
+    const W = peso(caps), g = giorni.length, out = [];
+    const giorno = x => Math.round(x / W * g);
+    let fatto = 0;
+    for (const c of caps) {
+      const da = Math.min(g - 1, giorno(fatto)), a = Math.min(g - 1, Math.max(da, giorno(fatto + c.w) - 1));
+      for (let k = da; k <= a; k++) out.push([giorni[k], c, k - da + 1, a - da + 1]);
+      fatto += c.w;
+    }
+    return out;
+  }
+
+  function calcola() {
+    const inizio = cfg.inizio || S.oggi(), avvisi = [], righe = {}, info = {};
+    const riga = d => (righe[d] ||= { studio: [], ripasso: [], esame: [] });
+    const attive = Object.keys(S.MATERIE).filter(m => cfg['esame-' + m] && cfg['esame-' + m] > inizio);
+    Object.keys(S.MATERIE).forEach(m => { if (cfg['esame-' + m] && cfg['esame-' + m] <= inizio) avvisi.push(`La data d'esame di ${S.MATERIE[m].nome} è già passata o coincide con l'inizio del piano.`); });
+    for (const m of attive) {
+      const tutti = giorniStudio(inizio, cfg['esame-' + m]);
+      const r = Math.min(cfg.ripasso, tutti.length);
+      info[m] = { ripasso: tutti.slice(tutti.length - r), contenuto: tutti.slice(0, tutti.length - r),
+        caps: S.CAPITOLI.filter(c => c.m === m && !cfg.fatti.includes(c.id)) };
+      riga(cfg['esame-' + m]).esame.push(m);
+    }
+    // I giorni di ripasso di una materia restano liberi da capitoli nuovi.
+    const riservati = new Set(attive.flatMap(m => info[m].ripasso));
+    attive.forEach(m => { info[m].contenuto = info[m].contenuto.filter(d => !riservati.has(d)); info[m].ripasso.forEach(d => riga(d).ripasso.push(m)); });
+
+    let assegnati = {};
+    if (cfg.ordine === 'parallelo' || attive.length < 2) {
+      attive.forEach(m => { assegnati[m] = [...info[m].contenuto]; });
+    } else {
+      // Una dopo l'altra: la prima materia prende i primi giorni, la seconda quelli dopo.
+      // Il punto di passaggio è quello che rende più uniforme il ritmo (capitoli al giorno) di entrambe.
+      const [A, B] = cfg.ordine === 'lavoro' ? ['lavoro', 'legale'] : ['legale', 'lavoro'];
+      const U = [...new Set([...info[A].contenuto, ...info[B].contenuto])].sort();
+      const nA = peso(info[A].caps), nB = peso(info[B].caps);
+      const ritmo = (n, g) => n ? (g ? n / g : Infinity) : 0;
+      let migliore = 0, peggiore = Infinity;
+      for (let t = 0; t <= U.length; t++) {
+        const gA = U.slice(0, t).filter(d => info[A].contenuto.includes(d)).length;
+        const gB = U.slice(t).filter(d => info[B].contenuto.includes(d)).length;
+        const r = Math.max(ritmo(nA, gA), ritmo(nB, gB));
+        if (r < peggiore) { peggiore = r; migliore = t; }
+      }
+      assegnati[A] = U.slice(0, migliore).filter(d => info[A].contenuto.includes(d));
+      assegnati[B] = U.slice(migliore).filter(d => info[B].contenuto.includes(d));
+    }
+    for (const m of attive) {
+      const caps = info[m].caps, g = assegnati[m];
+      info[m].giorni = g.length;
+      if (!caps.length) continue;
+      if (!g.length) { avvisi.push(`Non restano giorni di studio per ${S.MATERIE[m].nome} prima dell'esame${cfg.ordine !== 'parallelo' ? ' con questo ordine delle materie' : ''}: aumenta i giorni a settimana, riduci il ripasso finale o cambia l'ordine.`); continue; }
+      distribuisci(caps, g).forEach(([d, c, parte, di]) => riga(d).studio.push({ c, parte, di }));
+      const perGiorno = peso(caps) / g.length;
+      if (perGiorno > 6 * PAROLE_ORA) avvisi.push(`${S.MATERIE[m].nome}: circa ${ore(perGiorno)} ore di studio al giorno, un ritmo molto alto.`);
+    }
+    return { inizio, attive, info, righe, avvisi };
+  }
+
+  // ---------- interfaccia ----------
+  function disegna() {
+    $('nfatti').textContent = cfg.fatti.length;
+    const p = calcola(), oggi = S.oggi();
+    if (!p.attive.length) { $('out').innerHTML = `${p.avvisi.map(a => `<p class="avviso">${a}</p>`).join('')}<p class="muted">Inserisci almeno una data d'esame futura per vedere il piano.</p>`; return; }
+    const date = Object.keys(p.righe).sort();
+    const sintesi = p.attive.map(m => {
+      const i = p.info[m];
+      return `<li><b>${S.MATERIE[m].nome}</b>: esame ${S.bella(cfg['esame-' + m])} · ${i.caps.length} capitoli da studiare in ${i.giorni} giorn${i.giorni === 1 ? 'o' : 'i'} di studio${i.giorni ? ` (≈ ${ore(peso(i.caps))} ore in tutto, ${ore(peso(i.caps) / i.giorni)} ore al giorno)` : ''} +${i.ripasso.length} giorni di solo ripasso</li>`;
+    }).join('');
+    const nome = m => S.MATERIE[m].nome;
+    const cella = r => [
+      ...r.esame.map(m => `<p class="esame">📝 Esame di ${nome(m)}</p>`),
+      ...r.studio.map(({ c, parte, di }) => `<label class="voce ${c.m}"><input type="checkbox" data-fatto="${c.id}"> <a href="${S.linkCap(c)}">${nome(c.m).replace('Medicina ', '')} · ${c.n}. ${S.esc(c.t)}</a>${di > 1 ? ` <small>(parte ${parte} di ${di})</small>` : ''} <small>~${ore(c.w / di)} h</small> <a class="mini" href="autoverifica.html#${c.id}">domande</a></label>`),
+      ...r.ripasso.map(m => `<p class="rip">🔁 Solo ripasso di ${nome(m)}: <a href="autoverifica.html#oggi">ripasso di oggi</a>, poi rileggi «Per ricordare» e i <a href="confronto.html">confronti</a></p>`)
+    ].join('');
+    $('out').innerHTML = `${p.avvisi.map(a => `<p class="avviso">${a}</p>`).join('')}<h2>Il tuo piano</h2><ul class="sintesi">${sintesi}</ul>
+      <div class="tablewrap" tabindex="0"><table class="plan"><thead><tr><th scope="col">Giorno</th><th scope="col">Cosa fare</th></tr></thead><tbody>
+      ${date.map(d => `<tr${d === oggi ? ' class="today"' : ''}><th scope="row">${S.bella(d)}${d === oggi ? ' <small>oggi</small>' : ''}</th><td>${cella(p.righe[d])}</td></tr>`).join('')}
+      </tbody></table></div>`;
+  }
+
+  function checklist() {
+    $('checklist').innerHTML = Object.keys(S.MATERIE).map(m => `<h3>${S.MATERIE[m].nome}</h3>` +
+      S.CAPITOLI.filter(c => c.m === m).map(c => `<label class="voce"><input type="checkbox" data-fatto="${c.id}"${cfg.fatti.includes(c.id) ? ' checked' : ''}> ${c.n}. ${S.esc(c.t)}</label>`).join('')).join('');
+  }
+
+  // Valori iniziali del modulo
+  $('giorni').innerHTML = GIORNI.map((g, i) => `<label><input type="checkbox" value="${i}"${cfg.giorni.includes(i) ? ' checked' : ''}> ${g}</label>`).join('');
+  for (const k of ['esame-legale', 'esame-lavoro', 'inizio', 'ripasso']) form.elements[k].value = cfg[k];
+  if (!cfg.inizio) form.elements.inizio.value = S.oggi();
+  form.querySelector(`[name=ordine][value=${cfg.ordine}]`).checked = true;
+
+  form.addEventListener('input', e => {
+    const el = e.target;
+    if (el.closest('#giorni')) cfg.giorni = [...$('giorni').querySelectorAll('input:checked')].map(i => +i.value);
+    else if (el.name === 'ripasso') cfg.ripasso = Math.max(0, Math.min(30, parseInt(el.value, 10) || 0));
+    else if (el.name === 'ordine') cfg.ordine = el.value;
+    else if (el.name) cfg[el.name] = el.value === S.oggi() && el.name === 'inizio' ? '' : el.value;
+    salva(); disegna();
+  });
+  document.addEventListener('change', e => {
+    const id = e.target.dataset?.fatto; if (!id) return;
+    cfg.fatti = e.target.checked ? [...new Set([...cfg.fatti, id])] : cfg.fatti.filter(x => x !== id);
+    salva(); checklist(); disegna();
+  });
+  checklist(); disegna();
+})();
+</script>
+<script src="cerca-indice.js" defer></script>
+<script src="cerca.js" defer></script>
+</body>
+</html>

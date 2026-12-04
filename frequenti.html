@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Argomenti frequenti all'orale — Medicina Legale e del Lavoro</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="page">
+<header class="topnav">
+  <a href="index.html">Home</a><a href="legale.html">Medicina Legale</a><a href="lavoro.html">Medicina del Lavoro</a><a href="orali.html">Esperienze orali</a>
+  <a href="frequenti.html" aria-current="page">Frequenti all'orale</a>
+  <a href="autoverifica.html">Autoverifica</a><a href="autoverifica.html#oggi">Ripasso di oggi</a>
+  <a href="confronto.html">Confronti</a><a href="piano.html">Piano di studio</a>
+</header>
+<main class="wide">
+  <h1>Argomenti più frequenti all'orale</h1>
+  <p>Gli argomenti chiesti più spesso, ordinati per numero di menzioni nelle esperienze d'esame dei colleghi. La lista è di D. Napoli e si trova in fondo alla dispensa di M. Perrino. Dove la lista conteneva un errore o un dato da precisare, lo trovi segnalato nel riquadro evidenziato.</p>
+  <fieldset class="seg" id="materia"><legend>Materia</legend>
+    <label><input type="radio" name="m" value="" checked> Tutte</label>
+    <label><input type="radio" name="m" value="legale"> Medicina Legale</label>
+    <label><input type="radio" name="m" value="lavoro"> Medicina del Lavoro</label>
+  </fieldset>
+  <div id="lista"></div>
+  <p>Vedi anche le <a href="orali.html">esperienze orali</a> capitolo per capitolo, con le domande dei singoli professori.</p>
+  <h2 id="consigli">Consigli dei colleghi</h2>
+  <ul class="fq-note" id="note"></ul>
+</main>
+<script src="study.js"></script>
+<script src="frequenti.js"></script>
+<script>
+(() => {
+  const S = STUDIO, F = window.FREQUENTI, $ = id => document.getElementById(id);
+  const PRI = { 1: 'Priorità massima', 2: 'Alta priorità', 3: 'Frequenza moderata: non trascurare' };
+  const VER = { ok: 'Confermato', corretto: 'Corretto', 'da verificare': 'Da verificare' };
+  const PREF = 'frequenti-v1'; // ultima materia scelta
+  let m = S.store.get(PREF, '');
+
+  function voce(f) {
+    const caps = f.cap.map(S.cap);
+    return `<article class="fq">
+      <h4>${S.esc(f.t)} <span class="fq-n">~${f.n} menzioni</span></h4>
+      <p>${S.esc(f.d)}</p>
+      ${f.nota ? `<p class="avviso">${S.esc(f.nota)}</p>` : ''}
+      <p class="fq-link">${caps.map(c => `<a href="${S.linkCap(c)}">📖 ${S.esc(c.t)}</a> · <a href="autoverifica.html#${c.id}">📝 domande</a>`).join(' · ')}</p>
+    </article>`;
+  }
+
+  function disegna() {
+    $('lista').innerHTML = Object.keys(S.MATERIE).filter(x => !m || x === m).map(x =>
+      `<h2>${S.MATERIE[x].nome}</h2>` + [1, 2, 3].map(p => {
+        const v = F.filter(f => f.m === x && f.p === p).sort((a, b) => b.n - a.n);
+        return v.length ? `<h3 class="fq-p fq-p${p}">${PRI[p]}</h3>${v.map(voce).join('')}` : '';
+      }).join('')).join('');
+  }
+
+  $('note').innerHTML = window.FREQUENTI_NOTE.map(n =>
+    `<li><b>${S.esc(n.t)}</b> <span class="fq-v fq-v-${n.v.replace(' ', '-')}">${VER[n.v]}</span> ${S.esc(n.d)}</li>`).join('');
+  document.querySelector(`#materia input[value="${m}"]`).checked = true;
+  $('materia').addEventListener('change', e => { m = e.target.value; S.store.set(PREF, m); disegna(); });
+  disegna();
+})();
+</script>
+<script src="cerca-indice.js" defer></script>
+<script src="cerca.js" defer></script>
+</body>
+</html>
