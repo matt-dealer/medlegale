@@ -44,7 +44,7 @@
   const S = STUDIO, $ = id => document.getElementById(id), form = $('cfg');
   const KEY = 'piano-v1';
   const GIORNI = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom']; // indice 0 = lunedì
-  const cfg = Object.assign({ 'esame-legale': '', 'esame-lavoro': '', inizio: '', giorni: [0, 1, 2, 3, 4, 5], ripasso: 3, ordine: 'parallelo', fatti: [] }, S.store.get(KEY, {}));
+  const cfg = Object.assign({ 'esame-legale': '', 'esame-lavoro': '', inizio: '', giorni: [0, 1, 2, 3, 4, 5], ripasso: 3, ordine: 'parallelo', fatti: [], quando: {} }, S.store.get(KEY, {}));
   const salva = () => S.store.set(KEY, cfg);
 
   // ---------- calcolo ----------
@@ -81,7 +81,9 @@
       const tutti = giorniStudio(inizio, cfg['esame-' + m]);
       const r = Math.min(cfg.ripasso, tutti.length);
       info[m] = { ripasso: tutti.slice(tutti.length - r), contenuto: tutti.slice(0, tutti.length - r),
-        caps: S.CAPITOLI.filter(c => c.m === m && !cfg.fatti.includes(c.id)) };
+        // Il piano si calcola come a inizio giornata: i capitoli segnati oggi restano al loro posto (spuntati),
+        // così segnarne uno non fa scivolare in avanti quelli dei giorni dopo. Da domani escono dal piano.
+        caps: S.CAPITOLI.filter(c => c.m === m && (!cfg.fatti.includes(c.id) || cfg.quando[c.id] === S.oggi())) };
       riga(cfg['esame-' + m]).esame.push(m);
     }
     // I giorni di ripasso di una materia restano liberi da capitoli nuovi.
@@ -133,7 +135,7 @@
     const nome = m => S.MATERIE[m].nome;
     const cella = r => [
       ...r.esame.map(m => `<p class="esame">📝 Esame di ${nome(m)}</p>`),
-      ...r.studio.map(({ c, parte, di }) => `<label class="voce ${c.m}"><input type="checkbox" data-fatto="${c.id}"> <a href="${S.linkCap(c)}">${nome(c.m).replace('Medicina ', '')} · ${c.n}. ${S.esc(c.t)}</a>${di > 1 ? ` <small>(parte ${parte} di ${di})</small>` : ''} <small>~${ore(c.w / di)} h</small> <a class="mini" href="autoverifica.html#${c.id}">domande</a></label>`),
+      ...r.studio.map(({ c, parte, di }) => `<label class="voce ${c.m}"><input type="checkbox" data-fatto="${c.id}"${cfg.fatti.includes(c.id) ? ' checked' : ''}> <a href="${S.linkCap(c)}">${nome(c.m).replace('Medicina ', '')} · ${c.n}. ${S.esc(c.t)}</a>${di > 1 ? ` <small>(parte ${parte} di ${di})</small>` : ''} <small>~${ore(c.w / di)} h</small> <a class="mini" href="autoverifica.html#${c.id}">domande</a></label>`),
       ...r.ripasso.map(m => `<p class="rip">🔁 Solo ripasso di ${nome(m)}: <a href="autoverifica.html#oggi">ripasso di oggi</a>, poi rileggi «Per ricordare» e i <a href="confronto.html">confronti</a></p>`)
     ].join('');
     $('out').innerHTML = `${p.avvisi.map(a => `<p class="avviso">${a}</p>`).join('')}<h2>Il tuo piano</h2><ul class="sintesi">${sintesi}</ul>
@@ -164,6 +166,7 @@
   document.addEventListener('change', e => {
     const id = e.target.dataset?.fatto; if (!id) return;
     cfg.fatti = e.target.checked ? [...new Set([...cfg.fatti, id])] : cfg.fatti.filter(x => x !== id);
+    if (e.target.checked) cfg.quando[id] = S.oggi(); else delete cfg.quando[id];
     salva(); checklist(); disegna();
   });
   checklist(); disegna();
