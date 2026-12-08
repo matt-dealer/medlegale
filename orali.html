@@ -63,6 +63,7 @@
   const arg = h.startsWith('h-') ? h.slice(2) : '';
   if (S.cap(h) || arg) m = '';
   document.querySelector(`#materia input[value="${m}"]`).checked = true;
+  window.rifai = disegna; // per modifica-domande.js
   $('materia').addEventListener('change', e => { m = e.target.value; S.store.set(PREF, m); disegna(); });
   disegna();
   if (arg) {
@@ -72,6 +73,7 @@
   } else if (S.cap(h)) document.getElementById(h)?.scrollIntoView();
 })();
 </script>
+<script src="modifica-domande.js"></script>
 <script src="cerca-indice.js" defer></script>
 <script src="cerca.js" defer></script>
 </body>

@@ -101,10 +101,12 @@
     st.textContent = (b.dataset.ok === '1' ? 'Segnata come saputa · ' : 'Da rivedere · ') + statoTxt(q);
     card.classList.add('fatta');
   });
+  window.rifai = () => { const y = scrollY; render(); scrollTo(0, y); }; // per modifica-domande.js
   addEventListener('hashchange', render);
   render();
 })();
 </script>
+<script src="modifica-domande.js"></script>
 <script src="cerca-indice.js" defer></script>
 <script src="cerca.js" defer></script>
 </body>
