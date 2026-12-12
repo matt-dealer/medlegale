@@ -258,3 +258,10 @@ section.topic.home-box{padding:1rem 1.3rem;margin:1.6rem 0 0;scroll-margin-top:1
 .home-scroll table{margin:0}
 .home-scroll th{position:sticky;top:0;background:var(--card)}
 @media (max-width:640px){main>h1{font-size:1.6rem;margin:.4rem 0 .8rem}.cards:not(.home-tools) a{padding:.9rem 1rem;font-size:.92rem}.cards:not(.home-tools) a h2{font-size:1.25rem}section.topic.home-box{padding:.9rem 1rem}.home-jump a{font-size:.88rem;padding:.35rem .75rem}}
+/* Mnemoniche in linea, accanto agli elenchi (stile NeuroStudio) */
+:root{--mnemo:#7a4fc4}
+@media (prefers-color-scheme:dark){:root{--mnemo:#b79cf0}}
+.mnemo{border-left:5px solid var(--mnemo);background:color-mix(in srgb,var(--mnemo) 9%,var(--card));padding:.6rem 1rem;border-radius:0 8px 8px 0;margin:1rem 0;font-size:.94rem}
+.mnemo p{margin:.3rem 0}.mnemo ul{margin:.3rem 0;padding-left:1.3rem}
+.mnemo-t{font-weight:700;color:var(--mnemo)}.mnemo-t::before{content:"🧠 "}
+@media print{.mnemo{break-inside:avoid}}

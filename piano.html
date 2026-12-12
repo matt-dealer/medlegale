@@ -73,14 +73,17 @@
   }
 
   function calcola() {
-    const inizio = cfg.inizio || S.oggi(), avvisi = [], righe = {}, info = {};
+    const oggi = S.oggi(), inizio = cfg.inizio || oggi, avvisi = [], righe = {}, info = {};
     const riga = d => (righe[d] ||= { studio: [], ripasso: [], esame: [] });
+    // Giorni passati: mostrano i capitoli segnati come studiati quel giorno (storico, già spuntati).
+    // I capitoli ancora da fare si distribuiscono solo da oggi in poi, mai sui giorni già trascorsi.
+    S.CAPITOLI.forEach(c => { const q = cfg.quando[c.id]; if (cfg.fatti.includes(c.id) && q && q >= inizio && q < oggi) riga(q).studio.push({ c, parte: 1, di: 1 }); });
     const attive = Object.keys(S.MATERIE).filter(m => cfg['esame-' + m] && cfg['esame-' + m] > inizio);
     Object.keys(S.MATERIE).forEach(m => { if (cfg['esame-' + m] && cfg['esame-' + m] <= inizio) avvisi.push(`La data d'esame di ${S.MATERIE[m].nome} è già passata o coincide con l'inizio del piano.`); });
     for (const m of attive) {
       const tutti = giorniStudio(inizio, cfg['esame-' + m]);
       const r = Math.min(cfg.ripasso, tutti.length);
-      info[m] = { ripasso: tutti.slice(tutti.length - r), contenuto: tutti.slice(0, tutti.length - r),
+      info[m] = { ripasso: tutti.slice(tutti.length - r), contenuto: tutti.slice(0, tutti.length - r).filter(d => d >= oggi),
         // Il piano si calcola come a inizio giornata: i capitoli segnati oggi restano al loro posto (spuntati),
         // così segnarne uno non fa scivolare in avanti quelli dei giorni dopo. Da domani escono dal piano.
         caps: S.CAPITOLI.filter(c => c.m === m && (!cfg.fatti.includes(c.id) || cfg.quando[c.id] === S.oggi())) };
