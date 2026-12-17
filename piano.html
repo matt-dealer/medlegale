@@ -58,15 +58,59 @@
   const PAROLE_ORA = 1200;
   const peso = caps => caps.reduce((s, c) => s + c.w, 0);
   const ore = p => (p / PAROLE_ORA).toFixed(1).replace('.', ',');
-  // Distribuisce i capitoli in ordine sui giorni in proporzione alla lunghezza:
-  // un capitolo lungo può occupare più giorni, più capitoli corti possono stare nello stesso giorno.
-  function distribuisci(caps, giorni) {
-    const W = peso(caps), g = giorni.length, out = [];
-    const giorno = x => Math.round(x / W * g);
+  // Quante parole di ogni materia si studiano in ogni giorno, con lo stesso carico totale in tutti i giorni.
+  // L è il carico giornaliero minimo con cui ogni materia finisce nei suoi giorni (ricerca binaria).
+  // Ogni giorno la materia con l'esame più vicino riceve il ritmo che le serve (resto / giorni che le restano),
+  // l'altra il resto del carico. Così le materie restano in parallelo e i giorni pesano uguale.
+  function carichi(lavori, gia) { // lavori: [{ m, W, giorni: [date], esame }] · gia: { data: parole già fissate quel giorno }
+    const D = [...new Set(lavori.flatMap(x => x.giorni))].sort();
+    const simula = L => {
+      const resto = Object.fromEntries(lavori.map(x => [x.m, x.W])), q = {};
+      lavori.forEach(x => { q[x.m] = {}; });
+      D.forEach(d => {
+        const qui = lavori.filter(x => resto[x.m] > 0 && x.giorni.includes(d)).sort((x, y) => x.esame < y.esame ? -1 : 1);
+        let cap = L - (gia[d] || 0);
+        qui.forEach((x, i) => {
+          const passo = i < qui.length - 1 ? resto[x.m] / x.giorni.filter(g => g >= d).length : Infinity;
+          let v = Math.min(resto[x.m], passo, cap);
+          if (v < PAROLE_ORA / 4 && v < resto[x.m]) v = 0; // niente briciole di un quarto d'ora
+          q[x.m][d] = v; resto[x.m] -= v; cap -= v;
+        });
+      });
+      return { q, ok: lavori.every(x => resto[x.m] < 1) };
+    };
+    let lo = 0, hi = lavori.reduce((s, x) => s + x.W, 0);
+    for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (simula(mid).ok) hi = mid; else lo = mid; }
+    const q = simula(hi).q;
+    // Se la materia con l'esame più vicino detta il ritmo, le altre finirebbero prima dei loro giorni:
+    // dopo il suo ultimo giorno il resto si ricalcola e si distribuisce su tutti i giorni rimasti (ritmo più leggero).
+    const ord = [...lavori].sort((x, y) => (x.esame < y.esame ? -1 : 1)), ultimo = (a) => a.reduce((x, y) => (y > x ? y : x));
+    if (ord.length < 2) return { L: hi, q };
+    const tA = ultimo(ord[0].giorni), altri = ord.slice(1);
+    const usati = (x) => Object.keys(q[x.m]).filter((d) => q[x.m][d] > 0);
+    if (!altri.some((x) => usati(x).length && ultimo(usati(x)) < ultimo(x.giorni) && x.giorni.some((d) => d > tA))) return { L: hi, q };
+    const dopo = altri.map((x) => ({ ...x, W: x.W - x.giorni.filter((d) => d <= tA).reduce((a, d) => a + (q[x.m][d] || 0), 0), giorni: x.giorni.filter((d) => d > tA) }))
+      .filter((x) => x.W > 1e-6 && x.giorni.length);
+    if (!dopo.length) return { L: hi, q };
+    const q2 = carichi(dopo, gia).q;
+    altri.forEach((x) => { Object.keys(q[x.m]).forEach((d) => { if (d > tA) delete q[x.m][d]; }); Object.assign(q[x.m], q2[x.m] || {}); });
+    return { L: hi, q };
+  }
+  // Mette i capitoli in ordine sulle parole assegnate a ogni giorno: un capitolo lungo occupa più giorni,
+  // più capitoli corti stanno nello stesso giorno. Pezzi troppo piccoli (< 1/5 del capitolo e < mezz'ora)
+  // si uniscono al giorno vicino. Restituisce [giorno, capitolo, parte, di, parole].
+  function distribuisci(caps, q) {
+    const giorni = Object.keys(q).filter(d => q[d] > 0).sort(), out = [];
+    const fine = []; giorni.reduce((s, d) => (fine.push(s + q[d]), s + q[d]), 0);
     let fatto = 0;
     for (const c of caps) {
-      const da = Math.min(g - 1, giorno(fatto)), a = Math.min(g - 1, Math.max(da, giorno(fatto + c.w) - 1));
-      for (let k = da; k <= a; k++) out.push([giorni[k], c, k - da + 1, a - da + 1]);
+      let pezzi = [];
+      giorni.forEach((d, k) => { const ov = Math.min(fatto + c.w, fine[k]) - Math.max(fatto, k ? fine[k - 1] : 0); if (ov > 0.5) pezzi.push([d, ov]); });
+      if (!pezzi.length) pezzi = [[giorni[giorni.length - 1], c.w]];
+      const grandi = pezzi.filter(([, ov]) => ov >= Math.min(c.w / 5, PAROLE_ORA / 2));
+      const tenuti = grandi.length ? grandi : [pezzi.reduce((x, y) => y[1] > x[1] ? y : x)];
+      const somma = tenuti.reduce((s, [, ov]) => s + ov, 0);
+      tenuti.forEach(([d, ov], i) => out.push([d, c, i + 1, tenuti.length, ov / somma * c.w]));
       fatto += c.w;
     }
     return out;
@@ -113,16 +157,32 @@
       assegnati[A] = U.slice(0, migliore).filter(d => info[A].contenuto.includes(d));
       assegnati[B] = U.slice(migliore).filter(d => info[B].contenuto.includes(d));
     }
+    // I capitoli segnati oggi restano oggi (spuntati) e occupano parte del carico di oggi.
+    const lavori = [], gia = {};
     for (const m of attive) {
-      const caps = info[m].caps, g = assegnati[m];
+      const g = assegnati[m], fissi = info[m].caps.filter(c => cfg.quando[c.id] === oggi && cfg.fatti.includes(c.id));
+      const caps = info[m].caps.filter(c => !fissi.includes(c));
+      fissi.forEach(c => { riga(oggi).studio.push({ c, parte: 1, di: 1, w: c.w }); gia[oggi] = (gia[oggi] || 0) + c.w; });
       info[m].giorni = g.length;
+      info[m].resto = caps;
       if (!caps.length) continue;
       if (!g.length) { avvisi.push(`Non restano giorni di studio per ${S.MATERIE[m].nome} prima dell'esame${cfg.ordine !== 'parallelo' ? ' con questo ordine delle materie' : ''}: aumenta i giorni a settimana, riduci il ripasso finale o cambia l'ordine.`); continue; }
-      distribuisci(caps, g).forEach(([d, c, parte, di]) => riga(d).studio.push({ c, parte, di }));
-      const perGiorno = peso(caps) / g.length;
-      if (perGiorno > 6 * PAROLE_ORA) avvisi.push(`${S.MATERIE[m].nome}: circa ${ore(perGiorno)} ore di studio al giorno, un ritmo molto alto.`);
+      lavori.push({ m, W: peso(caps), giorni: g, esame: cfg['esame-' + m] });
     }
-    return { inizio, attive, info, righe, avvisi };
+    let alGiorno = 0, dopo = null;
+    if (lavori.length) {
+      const { L, q } = carichi(lavori, gia);
+      alGiorno = L;
+      // Se dopo il primo esame resta meno da fare, il ritmo della seconda parte è più leggero.
+      const tot = {}; lavori.forEach(({ m }) => Object.entries(q[m]).forEach(([d, v]) => { tot[d] = (tot[d] || 0) + v; }));
+      const primo = [...lavori].sort((x, y) => (x.esame < y.esame ? -1 : 1))[0], tA = primo.giorni[primo.giorni.length - 1];
+      const poi = Object.keys(tot).filter(d => d > tA && tot[d] > 0).map(d => tot[d]).sort((a, b) => a - b);
+      const mediana = poi[Math.floor(poi.length / 2)];
+      if (lavori.length > 1 && poi.length && mediana < 0.85 * L) dopo = { ore: mediana, nome: S.MATERIE[primo.m].nome };
+      lavori.forEach(({ m }) => distribuisci(info[m].resto, q[m]).forEach(([d, c, parte, di, w]) => riga(d).studio.push({ c, parte, di, w })));
+      if (L > 6 * PAROLE_ORA) avvisi.push(`Circa ${ore(L)} ore di studio al giorno: un ritmo molto alto.`);
+    }
+    return { inizio, attive, info, righe, avvisi, alGiorno, dopo };
   }
 
   // ---------- interfaccia ----------
@@ -133,15 +193,15 @@
     const date = Object.keys(p.righe).sort();
     const sintesi = p.attive.map(m => {
       const i = p.info[m];
-      return `<li><b>${S.MATERIE[m].nome}</b>: esame ${S.bella(cfg['esame-' + m])} · ${i.caps.length} capitoli da studiare in ${i.giorni} giorn${i.giorni === 1 ? 'o' : 'i'} di studio${i.giorni ? ` (≈ ${ore(peso(i.caps))} ore in tutto, ${ore(peso(i.caps) / i.giorni)} ore al giorno)` : ''} +${i.ripasso.length} giorni di solo ripasso</li>`;
+      return `<li><b>${S.MATERIE[m].nome}</b>: esame ${S.bella(cfg['esame-' + m])} · ${i.caps.length} capitoli da studiare in ${i.giorni} giorn${i.giorni === 1 ? 'o' : 'i'} di studio${i.giorni ? ` (≈ ${ore(peso(i.caps))} ore in tutto)` : ''} +${i.ripasso.length} giorni di solo ripasso</li>`;
     }).join('');
     const nome = m => S.MATERIE[m].nome;
     const cella = r => [
       ...r.esame.map(m => `<p class="esame">📝 Esame di ${nome(m)}</p>`),
-      ...r.studio.map(({ c, parte, di }) => `<label class="voce ${c.m}"><input type="checkbox" data-fatto="${c.id}"${cfg.fatti.includes(c.id) ? ' checked' : ''}> <a href="${S.linkCap(c)}">${nome(c.m).replace('Medicina ', '')} · ${c.n}. ${S.esc(c.t)}</a>${di > 1 ? ` <small>(parte ${parte} di ${di})</small>` : ''} <small>~${ore(c.w / di)} h</small> <a class="mini" href="autoverifica.html#${c.id}">domande</a></label>`),
+      ...r.studio.map(({ c, parte, di, w }) => `<label class="voce ${c.m}"><input type="checkbox" data-fatto="${c.id}"${cfg.fatti.includes(c.id) ? ' checked' : ''}> <a href="${S.linkCap(c)}">${nome(c.m).replace('Medicina ', '')} · ${c.n}. ${S.esc(c.t)}</a>${di > 1 ? ` <small>(parte ${parte} di ${di})</small>` : ''} <small>~${ore(w ?? c.w)} h</small> <a class="mini" href="autoverifica.html#${c.id}">domande</a></label>`),
       ...r.ripasso.map(m => `<p class="rip">🔁 Solo ripasso di ${nome(m)}: <a href="autoverifica.html#oggi">ripasso di oggi</a>, poi rileggi «Per ricordare» e i <a href="confronto.html">confronti</a></p>`)
     ].join('');
-    $('out').innerHTML = `${p.avvisi.map(a => `<p class="avviso">${a}</p>`).join('')}<h2>Il tuo piano</h2><ul class="sintesi">${sintesi}</ul>
+    $('out').innerHTML = `${p.avvisi.map(a => `<p class="avviso">${a}</p>`).join('')}<h2>Il tuo piano</h2><ul class="sintesi">${sintesi}</ul>${p.alGiorno ? `<p>Carico di studio uguale ogni giorno: <b>≈ ${ore(p.alGiorno)} ore</b>${p.dopo ? `, poi <b>≈ ${ore(p.dopo.ore)} ore</b> dopo l'esame di ${p.dopo.nome}` : ''} (le materie si sommano).</p>` : ''}
       <div class="tablewrap" tabindex="0"><table class="plan"><thead><tr><th scope="col">Giorno</th><th scope="col">Cosa fare</th></tr></thead><tbody>
       ${date.map(d => `<tr${d === oggi ? ' class="today"' : ''}><th scope="row">${S.bella(d)}${d === oggi ? ' <small>oggi</small>' : ''}</th><td>${cella(p.righe[d])}</td></tr>`).join('')}
       </tbody></table></div>`;

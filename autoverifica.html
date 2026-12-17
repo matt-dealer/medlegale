@@ -16,6 +16,7 @@
 <main id="app" class="wide"></main>
 <script src="domande-legale.js"></script>
 <script src="domande-lavoro.js"></script>
+<script src="domande-orali.js"></script>
 <script src="study.js"></script>
 <script>
 (() => {
@@ -33,7 +34,7 @@
   function scheda(c, i, conCapitolo) {
     const d = S.domande(c.id)[i], q = S.qid(c.id, i);
     return `<article class="dq" data-q="${q}">
-      <p class="dq-meta">${conCapitolo ? `<a href="#${c.id}">${S.esc(S.MATERIE[c.m].nome)} · ${c.n}. ${S.esc(c.t)}</a> · ` : `Domanda ${i + 1} di ${S.domande(c.id).length} · `}<span class="dq-st st-${S.stato(q)}">${statoTxt(q)}</span></p>
+      <p class="dq-meta">${conCapitolo ? `<a href="#${c.id}">${S.esc(S.MATERIE[c.m].nome)} · ${c.n}. ${S.esc(c.t)}</a> · ` : `Domanda ${i + 1} di ${S.domande(c.id).length} · `}<span class="dq-st st-${S.stato(q)}">${statoTxt(q)}</span>${d.o !== undefined ? ` · <span class="dq-or">🎤 Chiesta all'orale${d.o ? ` (${S.esc(d.o)})` : ''}${d.f > 1 ? ` ×${d.f}` : ''}</span>` : ''}</p>
       <h3>${d.q}</h3>
       <details><summary>Mostra la soluzione</summary><div class="dq-a">${d.a}</div></details>
       <div class="dq-btn"><button type="button" data-ok="1">✓ La sapevo</button><button type="button" data-ok="0">↺ Da rivedere</button></div>
@@ -43,7 +44,7 @@
   function indice() {
     const oggiN = S.daRipassareOggi().length;
     let h = `<h1>Autoverifica</h1>
-      <p>Domande aperte per ogni capitolo, pensate per verificare se hai capito davvero e non solo memorizzato. Rispondi a voce o per iscritto, poi apri la soluzione e segna <b>«La sapevo»</b> o <b>«Da rivedere»</b>. Se la sapevi, la domanda torna dopo ${S.INTERVALLI.join(', ')} giorni; se no, torna domani. I progressi restano salvati in questo browser.</p>
+      <p>Domande aperte per ogni capitolo, pensate per verificare se hai capito davvero e non solo memorizzato. Rispondi a voce o per iscritto, poi apri la soluzione e segna <b>«La sapevo»</b> o <b>«Da rivedere»</b>. Se la sapevi, la domanda torna dopo ${S.INTERVALLI.join(', ')} giorni; se no, torna domani. I progressi restano salvati in questo browser. In fondo a ogni capitolo trovi anche le domande <b>🎤 chieste all'orale</b> nelle esperienze dei colleghi, con il professore quando è noto.</p>
       <a class="oggi-box" href="#oggi"><b>Ripasso di oggi</b><span>${oggiN ? `${oggiN} domand${oggiN === 1 ? 'a' : 'e'} da ripassare` : 'Niente da ripassare oggi'}</span></a>`;
     for (const m of Object.keys(S.MATERIE)) {
       const caps = S.CAPITOLI.filter(c => c.m === m);

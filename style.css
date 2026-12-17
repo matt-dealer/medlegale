@@ -265,3 +265,9 @@ section.topic.home-box{padding:1rem 1.3rem;margin:1.6rem 0 0;scroll-margin-top:1
 .mnemo p{margin:.3rem 0}.mnemo ul{margin:.3rem 0;padding-left:1.3rem}
 .mnemo-t{font-weight:700;color:var(--mnemo)}.mnemo-t::before{content:"🧠 "}
 @media print{.mnemo{break-inside:avoid}}
+
+.dq-or{font-weight:600;color:var(--mnemo)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:1rem;margin:1rem 0}
+figure.fig{margin:1rem 0;text-align:center}.figs figure.fig{margin:0}
+figure.fig img{max-width:100%;height:auto;background:#fff;border:1px solid var(--line);border-radius:8px;padding:.4rem}
+figure.fig figcaption{font-size:.88rem;color:var(--mute);margin-top:.35rem}
