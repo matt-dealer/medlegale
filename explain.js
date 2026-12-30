@@ -15,13 +15,72 @@
     set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
     del: k => { try { localStorage.removeItem(k); } catch {} }
   };
-  const load = () => JSON.parse(store.get(HL_KEY) || '[]');
+  let mem = null; // copia di riserva, se il browser svuota localStorage a pagina aperta
+  const load = () => JSON.parse(store.get(HL_KEY) ?? mem ?? '[]');
+  const keep = list => { mem = JSON.stringify(list); store.set(HL_KEY, mem); };
+  const save = list => { keep(list); cloud?.changed(); };
   // Su claude.ai localStorage non sopravvive al ricaricamento: la lista va anche nel tuo spazio privato del db
-  // (data/users/<id>), che la riporta al prossimo avvio e sugli altri dispositivi.
-  let cloudHl = null, cloudT = null;
-  const cloudPush = () => { clearTimeout(cloudT); cloudT = null; cloudHl?.set({ json: store.get(HL_KEY) || '[]', t: Date.now() }).catch(() => {}); };
-  const save = list => { store.set(HL_KEY, JSON.stringify(list)); if (cloudHl) { clearTimeout(cloudT); cloudT = setTimeout(cloudPush, 800); } };
-  addEventListener('pagehide', () => { if (cloudT) cloudPush(); });
+  // (data/users/<id>). Un documento contiene al massimo 256 KB: la lista è divisa in BUCKETS documenti.
+  const BUCKETS = 16;
+  let cloud = null;
+  const bucketOf = id => [...String(id)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 0) % BUCKETS;
+  // Unione a tre: base = ultima lista confermata dall'account, local = questa pagina, remote = account adesso.
+  // Alla lista dell'account si applicano solo le aggiunte, modifiche e cancellazioni fatte qui.
+  function mergeHl(base, local, remote) {
+    const out = new Map(remote.map(h => [h.id, h])), old = new Map((base || []).map(h => [h.id, h])), here = new Set();
+    local.forEach(h => {
+      here.add(h.id);
+      if (base ? JSON.stringify(h) !== JSON.stringify(old.get(h.id)) : !out.has(h.id)) out.set(h.id, h);
+    });
+    old.forEach((_, id) => { if (!here.has(id)) out.delete(id); });
+    return [...out.values()].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  }
+  // col: raccolta privata dell'utente. Finché tutti i documenti non hanno risposto non si scrive nulla.
+  function cloudSync(col, onList, onState) {
+    const name = ('hl-' + PAGE).replace(/[^\w-]+/g, '-'), done = name + '-v2';
+    const parts = Array.from({ length: BUCKETS }, (_, i) => `${done}-${i}`), all = [name, done, ...parts];
+    const seen = new Map(), sent = new Map(); // ultimo contenuto confermato / ultimo scritto
+    let base = null, useOld = false, marked = false, dirty = false, busy = false, dead = false, timer = null;
+    const listOf = n => { const j = seen.get(n)?.json; const l = j ? JSON.parse(j) : []; if (!Array.isArray(l)) throw new Error(n); return l.filter(h => h && h.id); };
+    const later = ms => { clearTimeout(timer); timer = setTimeout(push, ms); };
+    const changed = () => { dirty = true; if (base) later(300); else setTimeout(() => { if (!base) onState(false); }, 10000); };
+    function received() {
+      if (seen.size < all.length) return;
+      // Vecchio documento unico: vale finché la copia divisa non è completa; poi resta lì come riserva.
+      if (!base) { marked = !!seen.get(done); useOld = !marked; }
+      let remote;
+      try { remote = [...new Map([...(useOld ? listOf(name) : []), ...parts.flatMap(listOf)].map(h => [h.id, h])).values()]; }
+      catch { dead = true; onState(false); return; } // contenuto illeggibile: meglio non sovrascriverlo
+      const local = load(), list = mergeHl(base, local, remote);
+      base = remote;
+      if (JSON.stringify(list) !== JSON.stringify(local)) { keep(list); onList(); }
+      if ((!marked && list.length) || JSON.stringify(list) !== JSON.stringify(mergeHl(null, [], remote))) changed();
+    }
+    async function push() {
+      clearTimeout(timer);
+      if (!base || dead || !dirty || busy) return;
+      busy = true; dirty = false;
+      const groups = parts.map(() => []);
+      load().forEach(h => groups[bucketOf(h.id)].push(h));
+      const jobs = parts.map((n, i) => [n, JSON.stringify(groups[i])]).filter(([n, j]) => j !== (sent.get(n) ?? '[]'));
+      const res = await Promise.allSettled(jobs.map(([n, json]) => col.doc(n).set({ json, t: Date.now() }).then(() => sent.set(n, json))));
+      let err = res.find(r => r.status === 'rejected')?.reason;
+      if (!err && !marked) await col.doc(done).set({ t: Date.now() }).then(() => { marked = true; }, e => { err = e; });
+      busy = false;
+      onState(!err);
+      if (err) { dirty = true; if (!['invalid_argument', 'quota_exceeded', 'revoked'].includes(err.code)) later(10000); }
+      else if (dirty) later(300);
+    }
+    all.forEach(n => col.doc(n).onSnapshot(snap => {
+      if (dead || snap.metadata?.fromCache || snap.metadata?.hasPendingWrites) return; // solo stati confermati dal server
+      const d = snap.exists ? snap.data() : null;
+      seen.set(n, d); sent.set(n, d?.json);
+      received();
+    }, () => { dead = true; onState(false); }));
+    addEventListener('pagehide', push);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) push(); });
+    return { changed };
+  }
 
   // Claude integrato (solo quando la pagina gira su claude.ai); null altrove.
   // window.claude può comparire dopo il primo avvio dello script: lo si richiede anche al momento della domanda.
@@ -67,7 +126,7 @@
     nodes.forEach(n => {
       let start = n === range.startContainer ? range.startOffset : 0;
       let end = n === range.endContainer ? range.endOffset : n.length;
-      if (end <= start || !n.data.slice(start, end).trim() || n.parentElement.closest('script')) return;
+      if (end <= start || !n.data.slice(start, end).trim() || n.parentElement.closest('script, .quiz, .xp-note')) return;
       const mid = n.splitText(start); mid.splitText(end - start);
       const m = document.createElement('mark');
       m.className = anc ? 'hl xp-anc' : 'hl'; m.dataset.id = id;
@@ -75,24 +134,89 @@
     });
   }
 
-  // Ritrova un testo salvato dentro la sezione e ricostruisce il range.
-  function findRange(section, text) {
+  // Testo della sezione senza spazi (selezionando una tabella il browser mette tabulazioni e a capo tra le celle,
+  // che nella pagina non ci sono), con il nodo e la posizione di ogni carattere.
+  function indexOf(section) {
     const walker = document.createTreeWalker(section, NodeFilter.SHOW_TEXT, {
       acceptNode: n => n.parentElement.closest('script, .quiz, .xp-note') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
     });
-    // Si confronta senza spazi: selezionando una tabella il browser mette tabulazioni e a capo tra le celle,
-    // che nel testo della pagina non ci sono.
     const map = []; let full = '';
     while (walker.nextNode()) {
       const n = walker.currentNode;
       for (let i = 0; i < n.data.length; i++) if (!/\s/.test(n.data[i])) { full += n.data[i]; map.push([n, i]); }
     }
-    const t = String(text).replace(/\s+/g, '');
-    const at = t ? full.indexOf(t) : -1;
-    if (at < 0) return null;
-    const r = document.createRange(), end = map[at + t.length - 1];
+    return { map, full };
+  }
+  const squash = t => String(t).replace(/\s+/g, '');
+  function rangeAt({ map }, at, len) {
+    const r = document.createRange(), end = map[at + len - 1];
     r.setStart(...map[at]); r.setEnd(end[0], end[1] + 1);
     return r;
+  }
+  function findRange(section, text) {
+    const ix = indexOf(section), t = squash(text), at = t ? ix.full.indexOf(t) : -1;
+    return at < 0 ? null : rangeAt(ix, at, t.length);
+  }
+  // Posizione di una selezione: pos = carattere della sezione, pre/post = testo attorno. Lo stesso testo può
+  // comparire più volte: pre/post lo distinguono anche se la sezione cambia, pos decide a parità.
+  const CTX = 20;
+  function anchorOf(section, range, text) {
+    const { map, full } = indexOf(section);
+    const first = ok => { let a = 0, b = map.length; while (a < b) { const m = (a + b) >> 1; if (ok(map[m])) b = m; else a = m + 1; } return a; };
+    const at = first(([n, i]) => range.comparePoint(n, i) >= 0), end = first(([n, i]) => range.comparePoint(n, i + 1) > 0);
+    if (end <= at) return null;
+    // la selezione può comprendere riquadri che non fanno parte del testo (spiegazioni): si salva solo il testo
+    if (squash(text) !== full.slice(at, end)) {
+      text = '';
+      for (let k = at; k < end; k++) text += (k > at && (map[k][0] !== map[k - 1][0] || map[k][1] !== map[k - 1][1] + 1) ? ' ' : '') + map[k][0].data[map[k][1]];
+    }
+    return { text, pos: at, pre: full.slice(Math.max(0, at - CTX), at), post: full.slice(end, end + CTX) };
+  }
+  function occurrences(full, t) {
+    const out = [];
+    for (let i = t ? full.indexOf(t) : -1; i >= 0; i = full.indexOf(t, i + 1)) out.push(i);
+    return out;
+  }
+  const same = (a, b) => { let n = 0; while (n < a.length && n < b.length && a[n] === b[n]) n++; return n; };
+  const rev = s => [...s].reverse().join('');
+  function bestAt(full, h, len, ats) {
+    const score = at => same(rev(h.pre), rev(full.slice(Math.max(0, at - CTX), at))) + same(h.post, full.slice(at + len, at + len + CTX));
+    return ats.map(at => [score(at), -Math.abs(at - h.pos), at]).sort((a, b) => b[0] - a[0] || b[1] - a[1])[0][2];
+  }
+  // Ridisegna tutte le evidenziazioni. Quelle che non trovano posto restano salvate.
+  function drawAll() {
+    main.querySelectorAll('mark.hl').forEach(m => { if (!modEdit?.c.contains(m)) m.replaceWith(...m.childNodes); });
+    const groups = new Map();
+    load().forEach(h => { if (!groups.has(h.section)) groups.set(h.section, []); groups.get(h.section).push(h); });
+    groups.forEach((list, id) => {
+      const s = document.getElementById(id);
+      if (!s || s === modEdit?.c) return;
+      s.normalize();
+      const ix = indexOf(s), used = new Uint8Array(ix.full.length), put = new Map();
+      const free = (at, len) => !used.subarray(at, at + len).includes(1);
+      const place = (h, at, len) => { used.fill(1, at, at + len); put.set(h, [at, len]); };
+      const unsure = [];
+      list.forEach((h, i) => {
+        const t = squash(h.text), ats = occurrences(ix.full, t);
+        if (!ats.length) return;
+        if (typeof h.pos !== 'number' && ats.length > 1) return unsure.push([h, i, t.length, ats]);
+        const at = ats.length > 1 ? bestAt(ix.full, h, t.length, ats) : ats[0];
+        if (free(at, t.length)) place(h, at, t.length);
+      });
+      // Evidenziazioni salvate prima di registrare la posizione, con testo ripetuto: si sceglie la ripetizione
+      // più vicina alle evidenziazioni certe fatte subito prima e subito dopo.
+      const sure = list.map(h => put.get(h)?.[0]);
+      unsure.forEach(([h, i, len, ats]) => {
+        let a = i, b = i;
+        while (a >= 0 && sure[a] === undefined) a--;
+        while (b < list.length && sure[b] === undefined) b++;
+        const near = [sure[a], sure[b]].filter(x => x !== undefined), far = at => near.reduce((n, x) => n + Math.abs(at - x), 0);
+        const at = ats.filter(x => free(x, len)).sort((x, y) => far(x) - far(y) || x - y)[0];
+        if (at !== undefined) place(h, at, len);
+      });
+      // dal fondo, così le posizioni precedenti restano valide mentre i nodi di testo si dividono
+      [...put].sort((x, y) => y[1][0] - x[1][0]).forEach(([h, [at, len]]) => wrapRange(rangeAt(ix, at, len), h.id, h.anc));
+    });
   }
 
   // Conferma con un secondo clic sullo stesso pulsante: nella pagina pubblicata su claude.ai
@@ -114,7 +238,14 @@
     return div.textContent.split('\n').map(l => l.trimEnd()).filter(l => !/^\s*(-|####)?\s*$/.test(l)).join('\n').trim();
   }
 
+  // Se ha spiegazioni resta come aggancio invisibile: si toglie il colore, non la spiegazione.
   function removeHighlight(id) {
+    const list = load(), h = list.find(h => h.id === id);
+    if (h?.notes?.length) {
+      h.anc = true; save(list);
+      main.querySelectorAll(`mark.hl[data-id="${id}"]`).forEach(m => m.classList.add('xp-anc'));
+      return;
+    }
     document.querySelectorAll(`mark.hl[data-id="${id}"]`).forEach(m => m.replaceWith(...m.childNodes));
     main.normalize();
     save(load().filter(h => h.id !== id));
@@ -162,18 +293,10 @@
         });
     });
   }
-  // Evidenziazioni che non hanno ancora il loro <mark> (testo arrivato con una modifica, o appena cambiato).
-  function rewrap() {
-    load().forEach(h => {
-      if (main.querySelector(`mark.hl[data-id="${h.id}"]`)) return;
-      const s = document.getElementById(h.section), r = s && s !== modEdit?.c && findRange(s, h.text);
-      if (r && !markIn(r)) wrapRange(r, h.id, h.anc);
-    });
-  }
   function modsChanged(force) {
     const sig = JSON.stringify([...baked, ...published].filter(isMod).map(p => [p.id, p.a]));
     if (!force && sig === modSig) return;
-    modSig = sig; applyMods(); rewrap();
+    modSig = sig; applyMods(); drawAll();
   }
   const modbar = document.createElement('div');
   modbar.className = 'xp-modbar'; modbar.hidden = true;
@@ -250,20 +373,12 @@
     else if (m === 'orig' && armed(btn, 'Clicca di nuovo: torna il testo originale della sezione')) saveEdit([], btn);
   });
 
-  // Ripristino: le evidenziazioni che si sovrappongono a una già applicata vengono scartate
-  // (prima erano possibili e annidavano i <mark>, alterando la pagina).
   // Una volta sola: le evidenziazioni salvate prima, che hanno spiegazioni, diventano invisibili.
-  const migrate = !store.get(HL_KEY + ':anc');
-  const kept = load().filter(h => {
-    const s = document.getElementById(h.section);
-    const r = s && findRange(s, h.text);
-    if (!r) return true; // forse sta in un testo modificato, che arriva dopo: lo riprende rewrap()
-    if (markIn(r)) return false;
-    if (migrate && h.notes?.length) h.anc = true;
-    wrapRange(r, h.id, h.anc);
-    return true;
-  });
-  save(kept); store.set(HL_KEY + ':anc', '1');
+  if (!store.get(HL_KEY + ':anc')) {
+    keep(load().map(h => h.notes?.length ? { ...h, anc: true } : h));
+    store.set(HL_KEY + ':anc', '1');
+  }
+  drawAll();
 
   // ---------- spiegazioni salvate nella pagina ----------
   // Ogni spiegazione è legata a un'evidenziazione e compare sotto il blocco che la contiene.
@@ -287,7 +402,7 @@
         <div class="xp-note-tools">
           <button type="button" data-cut="${h.id}:${i}">✂️ Elimina parte selezionata</button>
           <button type="button" data-del="${h.id}:${i}">🗑 Elimina spiegazione</button>
-          ${owner && n.k ? `<button type="button" data-edit="${h.id}:${i}">✏️ Modifica</button>` : ''}
+          <button type="button" data-edit="${h.id}:${i}">✏️ Modifica</button>
           ${owner ? (n.pub
             ? `<span class="xp-pubok">🌐 Visibile a tutti</span><button type="button" data-pub="${h.id}:${i}">🔄 Aggiorna la versione pubblica</button><button type="button" data-unpub="${h.id}:${i}">🚫 Ritira dalla pagina pubblica</button>`
             : `<button type="button" data-pub="${h.id}:${i}">🌐 Pubblica per tutti</button>`) : ''}
@@ -322,7 +437,7 @@
       box.innerHTML = `<details open><summary class="xp-note-head"><strong>${p.k ? '📌 Nota' : '📌 Spiegazione'} su «${esc(t.slice(0, 80))}${t.length > 80 ? '…' : ''}»</strong></summary>
         ${q ? `<p class="xp-note-q">Domanda: ${esc(q)}</p>` : ''}
         <div class="xp-note-a">${md(p.a)}</div>
-        ${owner ? `<div class="xp-note-tools"><button type="button" data-unpubid="${esc(p.id)}">🚫 Ritira dalla pagina pubblica</button></div>` : ''}</details>`;
+        ${owner ? `<div class="xp-note-tools"><button type="button" data-editid="${esc(p.id)}">✏️ Modifica</button><button type="button" data-unpubid="${esc(p.id)}">🚫 Ritira dalla pagina pubblica</button></div>` : ''}</details>`;
       const el = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement;
       blockOf(el).after(box);
     }
@@ -379,16 +494,7 @@
     owner = (await user?.isOwner().catch(() => false)) ?? false;
     const uid = await user?.id().catch(() => null);
     if (uid) {
-      const doc = db.collection('data/users/' + uid).doc(('hl-' + PAGE).replace(/[^\w-]+/g, '-'));
-      const snap = await doc.get().catch(() => null);
-      const val = snap && (typeof snap.data === 'function' ? snap.data() : snap);
-      let remote = [];
-      try { remote = val?.json ? JSON.parse(val.json) : []; } catch { remote = []; }
-      // quelle dell'account prevalgono; si aggiungono quelle che stanno solo in questo browser
-      const ids = new Set((Array.isArray(remote) ? remote : []).map(h => h?.id));
-      const merged = [...(Array.isArray(remote) ? remote.filter(h => h && h.id) : []), ...load().filter(h => !ids.has(h.id))];
-      cloudHl = doc;
-      save(merged); rewrap(); renderNotes();
+      cloud = cloudSync(db.collection('data/users/' + uid), () => { drawAll(); renderNotes(); }, ok => { unsaved.hidden = ok || !owner; });
     }
     db.collection(SHARED).onSnapshot(snap => {
       publishedAll = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -470,7 +576,7 @@
       } else {
         await pubNote(h, n);
       }
-      save(list); renderNotes();
+      save(load().map(x => x.id === h.id ? h : x)); renderNotes();
     } catch (err) {
       btn.disabled = false;
       btn.textContent = err?.code === 'invalid_argument' ? 'Solo il proprietario può pubblicare' : 'Non riuscito: riprova';
@@ -501,8 +607,13 @@
     save(list); renderNotes();
   });
   main.addEventListener('click', e => {
-    const btn = e.target.closest?.('[data-edit]');
-    if (!btn || !owner) return;
+    const btn = e.target.closest?.('[data-edit], [data-editid]');
+    if (!btn) return;
+    if (btn.dataset.editid) { // pubblicata, senza copia tra le proprie
+      const p = [...published, ...baked].find(p => p.id === btn.dataset.editid);
+      if (p) openPanel({ text: p.text, section: p.section }, true, { p });
+      return;
+    }
     const [id, i] = btn.dataset.edit.split(':'), h = load().find(h => h.id === id);
     if (h) openPanel({ text: h.text, section: h.section, id }, true, { id, i: +i });
   });
@@ -511,7 +622,7 @@
   // ---------- barra flottante ----------
   const bar = document.createElement('div');
   bar.className = 'xp-bar'; bar.hidden = true;
-  bar.innerHTML = '<button type="button" data-a="hl">🖍 Evidenzia</button><button type="button" data-a="ask">❓ Spiegami</button><button type="button" data-a="add" hidden>✏️ Aggiungi testo</button><button type="button" data-a="mod" hidden>📝 Modifica il testo</button><button type="button" data-a="rm" hidden>🗑 Rimuovi</button><button type="button" data-a="x" aria-label="Chiudi" title="Chiudi">✕</button>';
+  bar.innerHTML = '<button type="button" data-a="hl">🖍 Evidenzia</button><button type="button" data-a="ask">❓ Spiegami</button><button type="button" data-a="add" hidden>✏️ Aggiungi testo</button><button type="button" data-a="mod" hidden>📝 Modifica il testo</button><button type="button" data-a="rm" hidden>🗑 Rimuovi evidenziazione</button><button type="button" data-a="x" aria-label="Chiudi" title="Chiudi">✕</button>';
   document.body.append(bar);
   let current = null; // {text, section, range?, id?}
 
@@ -521,7 +632,7 @@
   if (coarse) bar.classList.add('xp-touch');
   function showBar(rect, opts) {
     bar.querySelector('[data-a="hl"]').hidden = !!opts.id && !opts.anc;
-    bar.querySelector('[data-a="rm"]').hidden = !opts.id;
+    bar.querySelector('[data-a="rm"]').hidden = !opts.id || opts.anc;
     bar.querySelector('[data-a="add"]').hidden = !owner || !shared; // solo il proprietario
     bar.querySelector('[data-a="mod"]').hidden = !owner || !shared || !BLOCKS.has(document.getElementById(current?.section));
     bar.hidden = false;
@@ -582,7 +693,6 @@
       highlight(current, false);
       getSelection().removeAllRanges();
     } else if (a === 'rm') {
-      if (load().find(h => h.id === current.id)?.notes?.length && !armed(e.target, 'Ha spiegazioni salvate: clicca di nuovo')) return;
       removeHighlight(current.id);
     }
     else if (a === 'ask') openPanel(current);
@@ -597,14 +707,17 @@
   // Evidenziare esplicitamente un aggancio lo rende visibile.
   function highlight(c, anc) {
     if (!c.id) {
-      const r = c.range?.startContainer.isConnected ? c.range : findRange(document.getElementById(c.section), c.text);
+      const s = document.getElementById(c.section);
+      const r = c.range?.startContainer.isConnected && !c.range.collapsed && s.contains(c.range.commonAncestorContainer) ? c.range : findRange(s, c.text);
       if (!r) return null;
       const hit = markIn(r);
       if (hit) c.id = hit.dataset.id;
       else {
+        const where = anchorOf(s, r, c.text);
+        if (!where) return null;
         c.id = Date.now().toString(36);
         wrapRange(r, c.id, anc);
-        save([...load(), { id: c.id, section: c.section, text: c.text, ...(anc && { anc: true }) }]);
+        save([...load(), { id: c.id, section: c.section, ...where, ...(anc && { anc: true }) }]);
         return c.id;
       }
     }
@@ -631,6 +744,10 @@
   };
   (document.querySelector('nav .links') || document.querySelector('nav') || main).append(clear);
   clear.after(bake); updateBake();
+  const unsaved = document.createElement('p');
+  unsaved.className = 'tip'; unsaved.hidden = true; unsaved.setAttribute('role', 'status');
+  unsaved.textContent = '⚠️ Le ultime evidenziazioni non sono salvate nel tuo account: non chiudere la pagina e controlla la connessione.';
+  clear.before(unsaved);
 
   // ---------- pannello domande ----------
   const panel = document.createElement('aside');
@@ -673,14 +790,14 @@
     };
   }
 
-  // write: testo scritto dal proprietario invece della domanda a Claude; edit: {id, i} della nota da modificare.
+  // write: testo scritto dal proprietario invece della domanda a Claude; edit: {id, i} della nota da modificare, o {p} se è solo pubblicata.
   let editing = null;
   function openPanel(c, write = false, edit = null) {
     ctx = c; editing = edit;
-    const q = $('#xp-q');
+    const q = $('#xp-q'), note = edit && (edit.p || load().find(h => h.id === edit.id)?.notes?.[edit.i]);
     q.dataset.ph ??= q.placeholder;
-    $('.xp-head strong').textContent = write ? (edit ? 'Modifica il testo aggiunto' : 'Aggiungi testo') : 'Chiedi una spiegazione';
-    $('label[for="xp-q"]').textContent = write ? 'Testo da aggiungere (**grassetto**, elenchi con «- »)' : 'Domanda (facoltativa)';
+    $('.xp-head strong').textContent = write ? (!edit ? 'Aggiungi testo' : note?.k ? 'Modifica il testo aggiunto' : 'Modifica la spiegazione') : 'Chiedi una spiegazione';
+    $('label[for="xp-q"]').textContent = write ? `Testo${edit ? '' : ' da aggiungere'} (**grassetto**, elenchi con «- »)` : 'Domanda (facoltativa)';
     q.placeholder = write ? 'Compare sotto il paragrafo, visibile a tutti' : q.dataset.ph;
     q.rows = write ? 8 : 3;
     $('.xp-askact').hidden = write; $('.xp-foot').hidden = write; $('.xp-writebox').hidden = !write; $('.xp-wmsg').textContent = '';
@@ -690,7 +807,8 @@
     $('.xp-savebox').hidden = true;
     $('.xp-key').hidden = true;
     updateExtLink();
-    if (edit) $('#xp-q').value = load().find(h => h.id === edit.id)?.notes?.[edit.i]?.a || '';
+    if (edit) q.value = note?.a || '';
+    $('.xp-savewrite').textContent = !edit || edit.p || (owner && (note?.k || note?.pub)) ? '📌 Salva e pubblica' : '💾 Salva';
     panel.hidden = false;
     $('#xp-q').focus();
   }
@@ -743,15 +861,24 @@
   $('.xp-savewrite').onclick = async () => {
     const a = $('#xp-q').value.trim(), msg = $('.xp-wmsg');
     if (!a) { msg.textContent = 'Scrivi prima il testo.'; return; }
+    if (editing?.p) {
+      const { id, ...rec } = pick(editing.p);
+      msg.textContent = '⏳ Pubblico…';
+      try { await shared.doc(`${SHARED}/${id}`).set({ ...rec, a }); panel.hidden = true; }
+      catch { msg.textContent = 'Non salvato: riprova.'; }
+      return;
+    }
     const id = editing ? editing.id : highlight(ctx, true);
     const list = load(), h = id && list.find(h => h.id === id);
     const n = !h ? null : editing ? h.notes?.[editing.i] : (h.notes ||= [])[h.notes.push({ q: '', a, k: 'nota' }) - 1];
     if (!n) { msg.textContent = 'Non riesco a ritrovare il passo nella pagina.'; return; }
     n.a = a;
     save(list); renderNotes();
+    // una spiegazione privata resta privata
+    if (!owner || !(n.k || n.pub)) { panel.hidden = true; return; }
     msg.textContent = '⏳ Pubblico…';
-    try { await pubNote(h, n); save(list); renderNotes(); panel.hidden = true; }
-    catch { msg.textContent = 'Salvato in questo browser, ma la pubblicazione non è riuscita: usa «🌐 Pubblica per tutti» sotto il paragrafo.'; }
+    try { await pubNote(h, n); save(load().map(x => x.id === h.id ? h : x)); renderNotes(); panel.hidden = true; }
+    catch { msg.textContent = 'Salvato in questo browser, ma la pubblicazione non è riuscita: usa il pulsante 🌐 o 🔄 sotto il paragrafo.'; }
   };
 
   async function askBuiltin() {

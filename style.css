@@ -271,3 +271,9 @@ section.topic.home-box{padding:1rem 1.3rem;margin:1.6rem 0 0;scroll-margin-top:1
 figure.fig{margin:1rem 0;text-align:center}.figs figure.fig{margin:0}
 figure.fig img{max-width:100%;height:auto;background:#fff;border:1px solid var(--line);border-radius:8px;padding:.4rem}
 figure.fig figcaption{font-size:.88rem;color:var(--mute);margin-top:.35rem}
+
+/* Pulsante «Scarica in PDF» (pdf.js) */
+.pdf-bar{display:flex;flex-wrap:wrap;gap:.4rem .8rem;align-items:center;margin:0 0 1.2rem;font-size:.9rem;color:var(--mute)}
+.pdf-bar button{font:inherit;font-size:.95rem;padding:.5rem .9rem;min-height:44px;border:1px solid var(--acc);border-radius:8px;background:var(--card);color:var(--acc);font-weight:600;cursor:pointer}
+.pdf-bar button:hover{background:var(--bg)}.pdf-bar button[disabled]{opacity:.5;cursor:wait}
+@media print{.pdf-bar{display:none}}

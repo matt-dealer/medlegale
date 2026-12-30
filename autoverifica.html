@@ -45,7 +45,8 @@
     const oggiN = S.daRipassareOggi().length;
     let h = `<h1>Autoverifica</h1>
       <p>Domande aperte per ogni capitolo, pensate per verificare se hai capito davvero e non solo memorizzato. Rispondi a voce o per iscritto, poi apri la soluzione e segna <b>«La sapevo»</b> o <b>«Da rivedere»</b>. Se la sapevi, la domanda torna dopo ${S.INTERVALLI.join(', ')} giorni; se no, torna domani. I progressi restano salvati in questo browser. In fondo a ogni capitolo trovi anche le domande <b>🎤 chieste all'orale</b> nelle esperienze dei colleghi, con il professore quando è noto.</p>
-      <a class="oggi-box" href="#oggi"><b>Ripasso di oggi</b><span>${oggiN ? `${oggiN} domand${oggiN === 1 ? 'a' : 'e'} da ripassare` : 'Niente da ripassare oggi'}</span></a>`;
+      <a class="oggi-box" href="#oggi"><b>Ripasso di oggi</b><span>${oggiN ? `${oggiN} domand${oggiN === 1 ? 'a' : 'e'} da ripassare` : 'Niente da ripassare oggi'}</span></a>
+      <div class="pdf-bar"><button type="button" data-pdf>⬇ Scarica tutte le domande in PDF</button> <span role="status"></span></div>`;
     for (const m of Object.keys(S.MATERIE)) {
       const caps = S.CAPITOLI.filter(c => c.m === m);
       const r = S.conta(caps.map(c => c.id));
@@ -108,6 +109,7 @@
 })();
 </script>
 <script src="modifica-domande.js"></script>
+<script src="pdf.js"></script>
 <script src="cerca-indice.js" defer></script>
 <script src="cerca.js" defer></script>
 </body>

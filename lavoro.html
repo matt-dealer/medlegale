@@ -37,6 +37,7 @@
 <div class="tools"><div class="grp">Studio</div><a href="orali.html">🗣 Esperienze orali</a><a href="frequenti.html">🎯 Frequenti all'orale</a><a href="autoverifica.html">📝 Autoverifica</a><a href="autoverifica.html#oggi">🔁 Ripasso di oggi</a><a href="confronto.html">⚖️ Confronti</a><a href="piano.html">🗓 Piano di studio</a></div>
 </nav>
 <main>
+<div class="pdf-bar"><button type="button" data-pdf>⬇ Scarica la teoria in PDF</button> <span role="status"></span></div>
 
 <!-- 1 -->
 <section class="topic" id="testounico">
@@ -890,7 +891,7 @@ Si redige all'avvio dell'attività e a ogni <strong>modifica</strong> produttiva
 <tr><th></th><th>Criterio</th><th>Sorveglianza</th></tr>
 <tr><td><strong>Lavoratore esposto</strong></td><td>Può superare in un anno i limiti della popolazione (<strong>1 mSv</strong>)</td><td>—</td></tr>
 <tr><td><strong>Categoria A</strong></td><td>Può superare <strong>6 mSv</strong> di dose efficace o <strong>3/10</strong> dei limiti per cristallino (15 mSv), pelle ed estremità (150 mSv)</td><td>Solo <strong>medico autorizzato</strong></td></tr>
-<tr><td><strong>Categoria B</strong></td><td>Esposti non di categoria A</td><td>Medico autorizzato o <strong>medico competente</strong></td></tr>
+<tr><td><strong>Categoria B</strong></td><td>Esposti non di categoria A</td><td>Medico autorizzato (D.lgs 101/2020)</td></tr>
 <tr><td><strong>Zona controllata</strong></td><td>Rischio di superare i valori della categoria A (6 mSv o 3/10 dei limiti di organo)</td><td>Accesso regolamentato e segnalato</td></tr>
 <tr><td><strong>Zona sorvegliata</strong></td><td>Rischio di superare i limiti della popolazione (1 mSv o 1/10 dei limiti di organo)</td><td>—</td></tr>
 </table>
@@ -902,7 +903,7 @@ Si redige all'avvio dell'attività e a ogni <strong>modifica</strong> produttiva
 <h4>Sorveglianza medica</h4>
 <ul>
 <li>Scopo: <strong>evitare effetti deterministici</strong>, <strong>ridurre la probabilità di stocastici</strong>; giudizio di compatibilità con il rischio radiologico</li>
-<li><strong>Medico autorizzato</strong>: specialista (medicina del lavoro, radiologia, medicina nucleare) abilitato con esame presso il Ministero del Lavoro; segue cat. A e B. Il <strong>medico competente</strong> solo la cat. B</li>
+<li><strong>Medico autorizzato</strong>: specialista (medicina del lavoro, radiologia, medicina nucleare) abilitato con esame presso il Ministero del Lavoro; segue cat. A e B (con il D.lgs 101/2020 il medico competente non segue più la cat. B)</li>
 <li>Visite: <strong>preventiva, periodica</strong> (almeno annuale), <strong>occasionale</strong>, <strong>conclusiva</strong> (a fine rapporto)</li>
 <li><strong>Sorveglianza eccezionale</strong>: in caso di <strong>contaminazione</strong> (decontaminazione e terapia) o <strong>superamento dei limiti</strong> (valuta gli organi, decide l'eventuale allontanamento: <strong>non è ammesso ricorso</strong>); il datore prosegue la sorveglianza anche sui lavoratori allontanati</li>
 <li>Altri compiti: analisi dei rischi individuali; accertamenti complementari; consulenza al datore; visita dei luoghi; informazione dei lavoratori; giudizio di idoneità; segnalazione di malattie professionali</li>
@@ -2676,9 +2677,9 @@ Se mancano 5, 2 o 4 (in ordine di importanza), la fiducia nella diagnosi cala</l
 <tr><td><strong>Consistenza (accordo)</strong></td><td>Confermata da più ricercatori con metodi diversi</td></tr>
 <tr><td><strong>Dose-risposta</strong></td><td>Più esposizione, più malattia</td></tr>
 <tr><td><strong>Temporalità</strong></td><td>L'esposizione <strong>precede</strong> la malattia (unico criterio indispensabile)</td></tr>
-<tr><td><strong>Specificità</strong></td><td>Stessa malattia anche in contesti diversi</td></tr>
+<tr><td><strong>Specificità</strong></td><td>Un’esposizione associata a una malattia specifica (una causa, un effetto); è il criterio più debole</td></tr>
 <tr><td><strong>Plausibilità biologica</strong></td><td>Coerente con le conoscenze</td></tr>
-<tr><td><strong>Coerenza</strong></td><td>Andamenti di esposizione e malattia paralleli nel tempo</td></tr>
+<tr><td><strong>Coerenza</strong></td><td>Accordo con la storia naturale e la biologia note della malattia (es. andamenti di esposizione e malattia paralleli nel tempo)</td></tr>
 <tr><td><strong>Evidenza sperimentale</strong></td><td>Conferma sperimentale; la malattia cala se si elimina l'esposizione (non assoluto)</td></tr>
 <tr><td><strong>Analogia</strong></td><td>Sostanze simili danno quadri simili</td></tr>
 </table>
@@ -2742,6 +2743,7 @@ Se mancano 5, 2 o 4 (in ordine di importanza), la fiducia nella diagnosi cala</l
 </main>
 <script src="quiz.js"></script>
 <script src="explain.js"></script>
+<script src="pdf.js"></script>
 <script src="cerca-indice.js" defer></script>
 <script src="cerca.js" defer></script>
 </body>
