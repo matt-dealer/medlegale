@@ -505,6 +505,7 @@
       renderNotes();
       artifactCap = await window.claude.use('artifact').catch(() => null);
       updateBake();
+      gh.hidden = !(await window.claude.use('downloads').catch(() => null));
     }
   }, 0);
 
@@ -551,6 +552,46 @@
         : err?.code === 'not_writer' || err?.code === 'not_granted' ? 'Solo il proprietario può farlo'
         : 'Non riuscito: riprova';
     }
+  };
+
+  // ---------- pulsante del proprietario: copia più recente del sito per GitHub ----------
+  // Da claude.ai non si può scrivere su GitHub: si scarica un file con tutto il sito, da caricare nel repository,
+  // dove .github/workflows/aggiorna.yml lo scompatta. Un file nuovo del sito va aggiunto anche a questo elenco.
+  const SITE = ['autoverifica.html', 'cerca.html', 'confronto.html', 'frequenti.html', 'lavoro.html', 'legale.html', 'orali.html', 'piano.html',
+    'backup.js', 'cerca-indice.js', 'cerca-testo.js', 'cerca.js', 'confronti.js', 'domande-lavoro.js', 'domande-legale.js', 'domande-orali.js',
+    'explain.js', 'frequenti.js', 'modifica-domande.js', 'orali-mappa.js', 'orali.js', 'pdf.js', 'quiz.js', 'study.js', 'style.css'];
+  const gh = document.createElement('button');
+  gh.type = 'button'; gh.className = 'xp-clear'; gh.hidden = true; gh.textContent = '🔄 Aggiorna GitHub';
+  const ghMsg = document.createElement('p');
+  ghMsg.style.cssText = 'font-size:.85rem;padding:0 .5rem'; ghMsg.hidden = true; ghMsg.setAttribute('role', 'status');
+  async function sitePack() {
+    const get = async f => { const r = await fetch(f, { cache: 'no-store' }); if (!r.ok) throw new Error(f + ' ' + r.status); return r.text(); };
+    const files = Object.fromEntries(await Promise.all(SITE.map(async f => {
+      let t = await get(f);
+      if (f.endsWith('.html')) { // solo la pagina pubblicata, senza ciò che il server aggiunge attorno o in testa
+        const a = t.indexOf('<!DOCTYPE html>'), b = t.lastIndexOf('</html>');
+        if (a < 0 || b < a) throw new Error(f);
+        t = t.slice(a, b + 7).replace(/<head>[\s\S]*?(?=<meta charset="utf-8">)/, '<head>\n') + '\n';
+      }
+      return [f, t];
+    })));
+    const all = (await shared.collection(SHARED).get()).docs.map(d => pick({ id: d.id, ...d.data() }))
+      .filter(p => typeof p.section === 'string' && typeof p.text === 'string' && typeof p.a === 'string');
+    files['index.html'] = bakeIndex(await get('index.html'), all);
+    if (!files['index.html']) throw new Error('index.html');
+    return JSON.stringify({ sito: 'medlegale', t: Date.now(), files });
+  }
+  gh.onclick = async () => {
+    gh.disabled = true; ghMsg.hidden = false; ghMsg.textContent = '⏳ Preparo il file…';
+    try {
+      const d = await window.claude.use('downloads');
+      await d.save({ filename: 'aggiornamento-sito.json', data: await sitePack() });
+      ghMsg.innerHTML = 'File scaricato. Ora <a href="https://github.com/matt-dealer/medlegale/upload/main" target="_blank" rel="noopener" style="display:inline;padding:0;text-decoration:underline">apri GitHub</a>, trascina lì «aggiornamento-sito.json» e premi «Commit changes»: il sito si aggiorna in un paio di minuti.';
+    } catch (err) {
+      console.error(err);
+      ghMsg.textContent = err?.code === 'declined' ? 'Download annullato.' : 'File non creato: controlla la connessione e riprova.';
+    }
+    gh.disabled = false;
   };
 
   const pubNote = (h, n) => shared.doc(`${SHARED}/${n.pub ||= sharedId(h.id)}`)
@@ -743,7 +784,7 @@
     main.normalize(); save([]); renderNotes(); bar.hidden = true;
   };
   (document.querySelector('nav .links') || document.querySelector('nav') || main).append(clear);
-  clear.after(bake); updateBake();
+  clear.after(bake, gh, ghMsg); updateBake();
   const unsaved = document.createElement('p');
   unsaved.className = 'tip'; unsaved.hidden = true; unsaved.setAttribute('role', 'status');
   unsaved.textContent = '⚠️ Le ultime evidenziazioni non sono salvate nel tuo account: non chiudere la pagina e controlla la connessione.';
