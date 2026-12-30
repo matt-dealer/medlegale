@@ -1,0 +1,28 @@
+# Parte quando si carica il file del pulsante «Aggiorna GitHub»: lo scompatta, lo toglie e pubblica il sito.
+name: Aggiorna il sito
+on:
+  push:
+    branches: [main]
+    paths: ['aggiornamento-sito*.json']
+permissions:
+  contents: write
+  pages: write
+concurrency: aggiorna
+jobs:
+  aggiorna:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/aggiorna.py
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -q --cached aggiornamento-sito*.json
+          rm aggiornamento-sito*.json
+          git add -- '*.html' '*.js' '*.css'
+          git commit -m "Sito aggiornato dal pulsante su claude.ai"
+          git push
+      # I commit dell'automazione non fanno ripartire GitHub Pages da soli.
+      - run: gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
+        env:
+          GH_TOKEN: ${{ github.token }}
